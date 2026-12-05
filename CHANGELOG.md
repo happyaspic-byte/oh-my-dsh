@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.0-alpha.5
+
+- Add a read-only `omd_pe_info` Research tool for changes involving Windows executables. It reads at most 64 MiB and reports file size, SHA-256 and basic PE headers.
+- Wait for preset registration during plugin startup so a registration error reaches the host. Unregister any presets added before the error.
+- Honor active Plan mode on graph mutations and worker dispatch. During a graph, parent messages can steer the current child but cannot restart a settled child outside the concurrency limit.
+- Recheck the actual verification working directory and executable permissions before reporting a passing result. Re-run older checks on worktrees with executables to refresh their evidence.
+- Preserve linked model configuration files on save and surface ambiguous model IDs even when a provider's catalog is temporarily unavailable.
+- Exercise the Research-to-edit-to-test handoff in the pinned Web host with a real regression that fails on the original CLI and passes after the Worker edit.
+
 ## 0.1.0-alpha.4
 
 - Choose models for REA, coding and other categories in DSH Web settings. Changes apply to new graphs and preserve independent category settings.

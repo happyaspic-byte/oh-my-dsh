@@ -6,6 +6,8 @@ Each parent session owns a graph. Configuration is captured when the graph is cr
 
 A claim returns the native tool, a unique dispatchName and the task. The parent passes that name to omd_research or omd_worker. Explicit routes pass the claimed provider/model and any configured reasoning effort. Inherited routes omit these overrides. DSH owns model selection, approval, execution and delivery. A write scope only prevents overlapping declared edits within the graph.
 
+OMD checks the parent session's committed Plan mode before mutating the graph or dispatching a Worker. The parent can still inspect status and routes or request standalone Research. While the graph has unfinished work, a parent message can steer a currently running assignment. Once that native run settles, a follow-up needs a new assignment.
+
 ## Execution records
 
 The parent preset observes the admitted call and checks the local child's parent, preset, dispatch name, session ID and run ID at subagent/start. Only the corresponding subagent/end can settle that attempt. Child-authored text is retained separately from the native stop reason. A failed attempt can retry within the snapshotted budget. An undispatched reservation can be cancelled. A running child keeps its slot until DSH observes its end.
@@ -17,6 +19,8 @@ Status compares outstanding reservations against the live run and DSH's parent-o
 An approved verify lane can declare an exact foreground shell command and a project-relative working directory. The parent obtains the project directory from DSH. A matching Worker tool result records the actual command, cwd, child session, run ID, attempt, tool call ID, exit code, signal and timeout state. Missing or failed evidence keeps the lane from passing. Verification without a command can still collect a human-readable review.
 
 OMD captures Git HEAD, index metadata and tracked plus non-ignored untracked file contents before and after the check. Status checks the current revision before displaying verified. Generated ignored files and external dependencies are outside this revision. An unavailable snapshot, unsupported workspace or changed worktree cannot certify a result. Each passed command covers the assertion it actually runs.
+
+The command's working directory must belong to the same Git worktree and be included in its snapshot. A nested checkout can be opened as its own project. Changes to owner, group or other execute permissions invalidate previous evidence.
 
 The ledger lives under the DSH home, keyed by a hash of the native parent session ID. Graph updates read and write synchronously and replace the ledger file atomically. Run only one host per profile/session. Research and Worker presets omit nested delegation. Native permissions and the deployment's global MCP configuration determine tool access.
 

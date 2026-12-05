@@ -67,3 +67,14 @@ test('staged picks, inheritance and reversions preserve unrelated chains and ali
   assert.deepEqual(plain(inherit), {forensics:qwen, deep:null, review:null});
   assert.deepEqual(routes.deep, [flash,qwen]);
 });
+
+test('a provider outage cannot make a shared model ID appear unambiguous', () => {
+  const second = {provider:'other', model:qwen.model};
+  const alias = {use:'q'}, models = {q:qwen.model};
+  const policy = {enabled:true, allowedModels:[qwen,second]};
+  const choices = plugin.authorizedChoices([groups[0]],policy);
+  assert.deepEqual([...choices.keys()],[key(qwen)]);
+  assert.deepEqual(plain(plugin.aliasSelection(alias,models,policy,choices)), {message:'ambiguous'});
+  assert.deepEqual(plain(plugin.aliasSelection(alias,models,{...policy,allowedModels:[second]},choices)), {message:'unavailable'});
+  assert.deepEqual(plain(plugin.aliasSelection(alias,models,{...policy,allowedModels:[qwen]},choices)), {key:key(qwen)});
+});
