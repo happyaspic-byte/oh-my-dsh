@@ -1,0 +1,5 @@
+# Profile bundle. Does not change the selected default, built-in presets,
+# existing providers, permission policy, or other plugins.
+- insert:
+    - id: omd-native-presets
+      name: '@happyaspic-byte/oh-my-dsh'

@@ -1,0 +1,6 @@
+{
+  "maxParallel": 2,
+  "maxAttempts": 2,
+  "providerLimits": {},
+  "routes": {}
+}

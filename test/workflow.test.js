@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {apply} from '../lib/workflow.js';
+
+test('mocked host tool registration and per-session graph lifecycle',async()=>{
+  const home=mkdtempSync(join(tmpdir(),'omd-workflow-')); const previous=process.env.DSH_HOME;process.env.DSH_HOME=home;
+  try{
+    let tool,registered=false;
+    await apply({loader:{config:{bareModuleBaseUrl:import.meta.url},internal:{async import(spec){assert.equal(spec,'@deepseek-ai/dsh-tools');return{defineTool:x=>x};}}},tools:{register(x){tool=x;registered=true;return()=>{};}},effect(fn){return fn();}});
+    assert.equal(registered,true);assert.equal(tool.name,'omd_graph');
+    const call=async(action,payload={},session='parent')=>JSON.parse(await tool.execute({action,payload:JSON.stringify(payload)},{agent:{id:session},signal:new AbortController().signal}));
+    assert.equal((await call('status')).status,'no-plan');
+    await call('init',{goal:'mock test',nodes:[{id:'a',task:'inspect',kind:'read',category:'explore'}]});
+    assert.equal((await call('status',{},'other')).status,'no-plan');
+    assert.equal((await call('claim')).claimed[0].tool,'omd_research');
+    await call('attach',{id:'a',child:'agent-1'});
+    const done=await call('report',{id:'a',outcome:'reported',evidence:'mock settlement',settled:true});assert.equal(done.status,'reported-complete');assert.equal(done.verified,false);
+    assert.deepEqual(await call('route',{category:'quick'}),[{inherit:true}]);
+    await assert.rejects(()=>tool.execute({action:'status'},{agent:{},signal:new AbortController().signal}),/native agent/);
+  }finally{if(previous===undefined)delete process.env.DSH_HOME;else process.env.DSH_HOME=previous;rmSync(home,{recursive:true,force:true});}
+});

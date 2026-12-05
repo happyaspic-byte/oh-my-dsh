@@ -1,0 +1,11 @@
+{
+  "maxParallel": 3,
+  "maxAttempts": 2,
+  "providerLimits": {"local": 1, "cloud": 2},
+  "routes": {
+    "quick": [{"provider":"local","model":"YOUR_LOCAL_MODEL","effort":"low"}],
+    "explore": [{"provider":"local","model":"YOUR_LOCAL_MODEL","effort":"low"}],
+    "deep": [{"provider":"cloud","model":"YOUR_CLOUD_MODEL","effort":"high"},{"provider":"local","model":"YOUR_LOCAL_MODEL","effort":"high"}],
+    "review": [{"provider":"cloud","model":"YOUR_CLOUD_MODEL","effort":"high"}]
+  }
+}
