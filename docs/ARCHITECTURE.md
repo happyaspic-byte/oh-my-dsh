@@ -1,39 +1,44 @@
-# Architecture / v0.1 alpha
+# OMD on DeepSeek Harness 0.2.2-rc.5
 
-## Decisions
+## Scheduling
 
-1. Use DSH native AgentPreset registry and defineTool, resolving built-ins from the host loader rather than bringing another copy of Cordis or DSH.
-2. Do not create provider credentials or change selected defaults. Unconfigured category routes inherit the main session; explicit routes are candidate advice for native authorized model selection. Failure never authorizes a new model silently.
-3. Graph engine is pure deterministic JS except timestamps. It validates node IDs, edges, cycles, scopes and downstream verification coverage; claim respects global and provider caps and conflicting literal declared paths. `retry` is explicit, bounded, and advances a chain only for a reported provider failure.
-4. Session identity comes from `exec.agent.id`, not a model argument. Store by SHA-256 key, atomic file replacement, 0700/0600 creation modes. In-process synchronous operations serialize mutation; cross-host concurrency is not supported. No cross-session reads or arbitrary process execution in the ledger.
-5. Read-oriented and worker presets do not mount the OMD graph tool or further native spawn tools. This is a lean surface, not a security sandbox: global MCP and plugins may still expose additional capabilities.
+Each parent session owns a graph. Configuration is captured when the graph is created. Claim checks dependencies, declared write scopes, overall parallelism, provider limits and optional per-model limits. Model IDs are case sensitive. For inherited routes OMD asks DSH for the current delegation options. Each claim retains both the requested route and the effective reservation. The native tool rechecks that reservation immediately before dispatch. An unresolved inherited route waits when the affected limit cannot be evaluated. Separate graph sessions have separate budgets.
 
-## State machine
+A claim returns the native tool, a unique dispatchName and the task. The parent passes that name to omd_research or omd_worker. Explicit routes pass the claimed provider/model and any configured reasoning effort. Inherited routes omit these overrides. DSH owns model selection, approval, execution and delivery. A write scope only prevents overlapping declared edits within the graph.
 
-planned -> running (claim) -> reported | failed (settled report). failed -> planned (bounded explicit retry, configured fallback on provider failure). planned -> cancelled. A planned node with unsatisfied deps is shown as blocked. Running remains reserved until a report that asserts native settlement; cancel never releases running lanes. All reported is reported-complete, never verified. A verification lane depends on every write lane it covers. A separate lane is useful but its reports alone are not execution evidence.
+## Execution records
 
-## Source / API references
+The parent preset observes the admitted call and checks the local child's parent, preset, dispatch name, session ID and run ID at subagent/start. Only the corresponding subagent/end can settle that attempt. Child-authored text is retained separately from the native stop reason. A failed attempt can retry within the snapshotted budget. An undispatched reservation can be cancelled. A running child keeps its slot until DSH observes its end.
 
-- https://github.com/rlaope/oh-my-hermes — design reference, not copied implementation.
-- https://github.com/ninipa/oh-my-dsh-slim/blob/v0.8.10/README.md — host preset lifecycle and role delegation reference.
-- https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/preset/agent-preset — registry declarations.
-- https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/core/tools — defineTool contract.
-- https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/subagent/tool-subagent — native subagent preset selection and model selection. Public master docs can differ from the pinned host. Validate installed source before expanding support.
+Status compares outstanding reservations against the live run and DSH's parent-owned child catalog. The pinned host's durable catalog identifies sessions but does not identify the completed run of a reused session. An ambiguous run is shown as needs-reconciliation and retains its slot. Start a fresh session for independent work after inspecting the old run. Old alpha.2 records retain their original agent-reported semantics.
+
+## Verification
+
+An approved verify lane can declare an exact foreground shell command and a project-relative working directory. The parent obtains the project directory from DSH. A matching Worker tool result records the actual command, cwd, child session, run ID, attempt, tool call ID, exit code, signal and timeout state. Missing or failed evidence keeps the lane from passing. Verification without a command can still collect a human-readable review.
+
+OMD captures Git HEAD, index metadata and tracked plus non-ignored untracked file contents before and after the check. Status checks the current revision before displaying verified. Generated ignored files and external dependencies are outside this revision. An unavailable snapshot, unsupported workspace or changed worktree cannot certify a result. Each passed command covers the assertion it actually runs.
+
+The ledger lives under the DSH home, keyed by a hash of the native parent session ID. Graph updates read and write synchronously and replace the ledger file atomically. Run only one host per profile/session. Research and Worker presets omit nested delegation. Native permissions and the deployment's global MCP configuration determine tool access.
 
 ## Acceptance checklist
 
-- [x] Install the packed plugin in a fresh DSH 0.2.2-rc.5 Web profile on Node.js 24.9.0 or newer.
-- [x] Check the native registry for usable `oh-my-dsh`, `omd-research` and `omd-worker` presets and the shipped `standard` default.
-- [ ] Open Oh My DSH; graph tool visible; two independent read tasks produce distinct native child handles and settlement notices. No files modified by read test.
-- [ ] Verify provider routing using real allowed model IDs; unsupported route yields explicit failure; configured fallback only after retry.
-- [ ] Use disposable repo with independent write scopes, overlapping scope, a deliberate failing test, and cancellation. Confirm graph never claims overlapping declared writes and never claims verified solely from a report.
-- [ ] Restart after a finished session, read ledger, inspect native child state before retry; test uninstall and baseline recovery.
-- [ ] Compare same task/model with and without DSH Ops, Billion Context, Mnemon, and global REA; report token schema, TTFT, cache, wall time and correctness. No performance claims until measured.
+- Pack the plugin, install it in a fresh Web profile and assert the three presets and four parent tools are active.
+- Read a newly generated value through a native Research child. Match the child tool result, its native run, its delivery to the parent and the final graph status. Check the input remains unchanged.
+- Run successful and failing native Worker commands and recheck after editing the verified revision.
+- Run the read check separately against each real model registration. Record unmeasured routes explicitly.
+- Run the paired AgentTeams pilot before publishing performance or quality comparisons. [Pilot instructions](../benchmarks/README.md)
 
-## Roadmap
+The source references for DeepSeek Harness and Oh My Hermes are listed in [NOTICE](../NOTICE.md).
 
-v0.2: installed-host API contract probes; native lifecycle event evidence and automatic dispatch; robust persistent locks and cancellation recovery; actual sandbox/worktree isolation for write scopes.
+## Live model read check
 
-v0.3: native settings UI (ko/en), per-category capability validation, model-catalog discovery, configurable evidence gate, optional independent multi-model council.
+The default provider adapters run offline. To exercise a specific registered Research model, set its actual DSH provider and model IDs. The parent still uses a deterministic adapter so the same delegation and result assertions apply. The runner creates a temporary Web profile. If the provider is configured through a host overlay, supply its absolute path in OMD_E2E_PROVIDER_PATCH. Supply credentials through the provider's usual environment.
 
-v0.4: integration measurements with DSH Ops/Billion Context; role-local MCP allowlists and token budgets; optional external coding agent delegation only through authorized native providers.
+```bash
+OMD_E2E_CHILD_PROVIDER=your-provider-id \
+OMD_E2E_CHILD_MODEL=your-model-id \
+OMD_E2E_PROVIDER_PATCH=/absolute/path/to/provider.patch.yml \
+npm run test:dsh
+```
+
+Repeat with each model. The 18-run pilot also measures the live parent model and is a separate experiment.

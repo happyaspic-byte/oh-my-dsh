@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0-alpha.3 (candidate)
+
+- Enforce graph, provider and optional per-model limits across inherited and explicit routes.
+- Bind each dispatch to its native DSH child session, run ID and graph attempt. Preserve alpha.2 report history.
+- Verify declared shell checks against the native result, working directory and Git worktree revision.
+- Exercise real native delegation and provide paired fixtures for comparison with NanmiCoder AgentTeams.
+
 ## 0.1.0-alpha.2
 
 - Register the shared `list_subagent_models` tool once so the main DeepSeek Harness preset mounts. Both delegation tools still support model selection.
