@@ -8,6 +8,8 @@ A claim returns the native tool, a unique dispatchName and the task. The parent 
 
 OMD checks the parent session's committed Plan mode before mutating the graph or dispatching a Worker. The parent can still inspect status and routes or request standalone Research. While the graph has unfinished work, a parent message can steer a currently running assignment. Once that native run settles, a follow-up needs a new assignment.
 
+The parent preset owns two native commands. `/dag-ulw` submits the task and its admitted attachments as one ordinary user message. `/dag-status` reads that session’s graph without scheduling a turn. Each command uses DSH’s existing command catalog and session scope.
+
 ## Execution records
 
 The parent preset observes the admitted call and checks the local child's parent, preset, dispatch name, session ID and run ID at subagent/start. Only the corresponding subagent/end can settle that attempt. Child-authored text is retained separately from the native stop reason. A failed attempt can retry within the snapshotted budget. An undispatched reservation can be cancelled. A running child keeps its slot until DSH observes its end.
@@ -21,6 +23,8 @@ An approved verify lane can declare an exact foreground shell command and a proj
 OMD captures Git HEAD, index metadata and tracked plus non-ignored untracked file contents before and after the check. Status checks the current revision before displaying verified. Generated ignored files and external dependencies are outside this revision. An unavailable snapshot, unsupported workspace or changed worktree cannot certify a result. Each passed command covers the assertion it actually runs.
 
 The command's working directory must belong to the same Git worktree and be included in its snapshot. A nested checkout can be opened as its own project. Changes to owner, group or other execute permissions invalidate previous evidence.
+
+The OMD Graph conversation tab reads a projection of the current session’s ledger through the owner’s DSH Web connection. A passive refresh reports the recorded command outcome without hashing the worktree. An explicit worktree check re-evaluates that evidence against the current files. Opening an archived graph leaves the session inactive.
 
 The ledger lives under the DSH home, keyed by a hash of the native parent session ID. Graph updates read and write synchronously and replace the ledger file atomically. Run only one host per profile/session. Research and Worker presets omit nested delegation. Native permissions and the deployment's global MCP configuration determine tool access.
 

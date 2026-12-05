@@ -20,6 +20,29 @@ window.__ModuleLoader__.load({
       quick: 'Quick tasks', deep: 'Coding', ultrabrain: 'Complex reasoning', architect: 'Architecture',
       explore: 'Code exploration', research: 'Research', 'visual-engineering': 'Visual engineering',
       writing: 'Writing', review: 'Code review', test: 'Testing', forensics: 'REA analysis', synthesize: 'Synthesis',
+      graphTitle:'OMD Graph', graphLoading:'Loading the task graph…', graphError:'Could not load this graph.',
+      graphUpdateError:'Could not refresh. Showing the last received graph.',
+      graphEmpty:'No graph in this session yet.', graphEmptyHint:'Send /dag-ulw <task> in Chat to request a task graph.',
+      graphPresetHint:'Select the Oh My DSH (Alpha) preset when starting a new session.',
+      graphRefresh:'Check worktree', graphChecking:'Checking…', graphRetry:'Retry', graphLastCheck:'Worktree at last check',
+      graphUnavailable:'This session has no accessible graph.', graphInvalid:'The graph contains an invalid dependency.',
+      graphDiagram:'Task dependencies', graphDetail:'Task details', graphStatus:'Status', graphDepends:'Depends on', graphNext:'Unblocks',
+      graphModel:'Model', graphKind:'Task type', graphAttempt:'Attempts', graphVerify:'Verification', graphCommand:'Command',
+      graphExit:'Exit code', graphDirectory:'Working directory', graphScope:'Write scope', graphEvidence:'Report', graphReason:'Reason',
+      graphReported:'Reported', graphSession:'Session model', graphNoModel:'Model unavailable',
+      'g-planned':'Planned', 'g-blocked':'Blocked', 'g-running':'Running', 'g-reported':'Reported', 'g-failed':'Failed',
+      'g-cancelled':'Cancelled', 'g-verified':'Verified', 'g-needs-attention':'Needs attention', 'g-reported-complete':'Reports complete',
+      'g-needs-reconciliation':'Run unconfirmed', 'g-reserved':'Reserved', 'g-dispatching':'Starting', 'g-unconfirmed':'Unconfirmed',
+      'g-awaiting-revision-check':'Awaiting worktree check', 'g-read':'Read', 'g-write':'Write', 'g-verify':'Verify',
+      'g-no-command-required':'No command required', 'g-no-native-result':'No command result yet', 'g-command-passed':'Passed worktree check',
+      'g-revision-not-checked':'Passed at last run', 'g-revision-stale-or-unavailable':'Worktree changed or unavailable',
+      'g-wrong-working-directory':'Working directory mismatch', 'g-revision-unavailable':'Worktree revision unavailable',
+      'g-workspace-changed':'Workspace changed during the check', 'g-unsuccessful-exit':'Command failed', 'g-tool-error':'Tool failed',
+      'g-timed-out':'Timed out', 'g-stopped':'Stopped', 'g-no-foreground-result':'No foreground result',
+      'g-sandbox-failure':'Sandbox failed', 'g-command-changed':'Command changed', 'g-lane-not-complete':'Task still incomplete',
+      'g-different-attempt':'Result belongs to another attempt', 'g-invalid-result':'Invalid result',
+      'g-provider':'Model provider failed', 'g-task':'Task failed', 'g-verification':'Verification failed',
+      'g-exact-run-unconfirmed':'Could not confirm the recorded run', 'g-dispatch-start-unconfirmed':'Could not confirm dispatch',
     };
     const ko = {
       heading: '작업별 모델', description: '작업 유형마다 처음 사용할 모델을 선택하세요. 저장한 설정은 새 그래프부터 적용됩니다.',
@@ -35,6 +58,29 @@ window.__ModuleLoader__.load({
       quick: '간단한 작업', deep: '코딩', ultrabrain: '복합 추론', architect: '설계',
       explore: '코드 탐색', research: '자료 조사', 'visual-engineering': '화면 구현',
       writing: '문서 작성', review: '코드 리뷰', test: '테스트', forensics: 'REA 분석', synthesize: '결과 종합',
+      graphTitle:'OMD 그래프', graphLoading:'작업 그래프를 불러오는 중…', graphError:'그래프를 불러오지 못했습니다.',
+      graphUpdateError:'새 상태를 불러오지 못해 마지막으로 받은 그래프를 표시합니다.',
+      graphEmpty:'이 세션에는 아직 그래프가 없습니다.', graphEmptyHint:'채팅에 /dag-ulw <작업>을 입력해 작업 그래프를 요청하세요.',
+      graphPresetHint:'새 세션에서 Oh My DSH (Alpha) 프리셋을 선택하세요.',
+      graphRefresh:'작업 트리 검사', graphChecking:'검사 중…', graphRetry:'다시 시도', graphLastCheck:'마지막 작업 트리 검사',
+      graphUnavailable:'이 세션의 그래프에 접근할 수 없습니다.', graphInvalid:'그래프에 올바르지 않은 작업 의존 관계가 있습니다.',
+      graphDiagram:'작업 의존 관계', graphDetail:'작업 상세', graphStatus:'상태', graphDepends:'선행 작업', graphNext:'후속 작업',
+      graphModel:'모델', graphKind:'작업 유형', graphAttempt:'시도 횟수', graphVerify:'검증', graphCommand:'명령',
+      graphExit:'종료 코드', graphDirectory:'실행 폴더', graphScope:'쓰기 범위', graphEvidence:'작업 보고', graphReason:'사유',
+      graphReported:'보고 완료', graphSession:'세션 모델', graphNoModel:'모델 정보 없음',
+      'g-planned':'계획됨', 'g-blocked':'선행 작업 대기', 'g-running':'실행 중', 'g-reported':'보고 완료', 'g-failed':'실패',
+      'g-cancelled':'취소됨', 'g-verified':'검증 통과', 'g-needs-attention':'확인 필요', 'g-reported-complete':'전체 보고 완료',
+      'g-needs-reconciliation':'실행 확인 필요', 'g-reserved':'실행 예약됨', 'g-dispatching':'시작 중', 'g-unconfirmed':'확인되지 않음',
+      'g-awaiting-revision-check':'작업 트리 검사 대기', 'g-read':'읽기', 'g-write':'수정', 'g-verify':'검증',
+      'g-no-command-required':'지정된 검증 명령 없음', 'g-no-native-result':'명령 결과 대기', 'g-command-passed':'작업 트리 검사 통과',
+      'g-revision-not-checked':'지난 실행 통과', 'g-revision-stale-or-unavailable':'작업 트리가 바뀌었거나 확인할 수 없음',
+      'g-wrong-working-directory':'실행 폴더 불일치', 'g-revision-unavailable':'작업 트리 버전을 확인할 수 없음',
+      'g-workspace-changed':'검사 도중 작업 트리 변경', 'g-unsuccessful-exit':'명령 실패', 'g-tool-error':'도구 오류',
+      'g-timed-out':'시간 초과', 'g-stopped':'중단됨', 'g-no-foreground-result':'포그라운드 실행 결과 없음',
+      'g-sandbox-failure':'샌드박스 오류', 'g-command-changed':'명령 변경됨', 'g-lane-not-complete':'작업 미완료',
+      'g-different-attempt':'다른 시도의 결과', 'g-invalid-result':'올바르지 않은 결과',
+      'g-provider':'모델 공급자 오류', 'g-task':'작업 실패', 'g-verification':'검증 실패',
+      'g-exact-run-unconfirmed':'기록된 실행을 확인할 수 없음', 'g-dispatch-start-unconfirmed':'작업 시작을 확인할 수 없음',
     };
 
     function routeKey(route) {
@@ -255,6 +301,24 @@ window.__ModuleLoader__.load({
         ));
     }
 
+    function GraphTab({sessionId, t, watchReset}) {
+      const [chunks, setChunks] = useState(null);
+      const [error, setError] = useState(false);
+      const [reload, setReload] = useState(0);
+      useEffect(() => {
+        let active = true;
+        setError(false);
+        Promise.all([require.async('./client.graph.js'), require.async('./client.graph-layout.js')])
+          .then(([view, layout]) => { if (active) setChunks({Graph:view.Graph, graphLayout:layout.graphLayout}); })
+          .catch(() => { if (active) setError(true); });
+        return () => { active = false; };
+      }, [reload]);
+      if (error) return h('p', {role:'alert'}, t('graphError'), ' ',
+        h('button', {type:'button', onClick:() => setReload(n => n + 1)}, t('graphRetry')));
+      if (!chunks) return h('p', {role:'status'}, t('graphLoading'));
+      return h(chunks.Graph, {key:sessionId, sessionId, t, watchReset, graphLayout:chunks.graphLayout});
+    }
+
     function apply(ctx) {
       ctx.effect(() => ctx.locale.register(namespace, {en, ko}), 'OMD model settings labels');
       const scope = ctx.configForms.get('subagent-model-selection-settings');
@@ -275,6 +339,10 @@ window.__ModuleLoader__.load({
       ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
         ...shared, name:'plugins.bundle.config', key:pkg,
       }, Settings));
+      ctx.slots.inject('conversation.view', () => ctx.slots.register({
+        name:'conversation.view', id:'omd-graph', order:20, locale:namespace,
+        label:() => ctx.locale.bind(namespace)('graphTitle'), inject:() => ({watchReset:face.watchReset}),
+      }, GraphTab));
     }
 
     return {inject:['slots', 'locale', 'remote', 'remote.session', 'configForms'], apply, aliasSelection, authorizedChoices, stageSelection};

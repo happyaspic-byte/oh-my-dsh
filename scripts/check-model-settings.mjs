@@ -8,9 +8,17 @@ import { localRoute, flashRoute } from './check-native-capacity.mjs';
 export async function checkModelSettings(ctx) {
   const entry = ctx.clientModules.graph().entries.find(row => row.id === '@happyaspic-byte/oh-my-dsh');
   assert.ok(entry, 'The packed plugin must advertise a browser settings entry');
-  const bundle = await ctx.clientModules.fetchBundle(new Request(new URL(entry.url, 'http://localhost/')));
+  const bundleUrl = new URL(entry.url, 'http://localhost/');
+  const bundle = await ctx.clientModules.fetchBundle(new Request(bundleUrl));
   assert.equal(bundle.status, 200, 'The advertised browser module must be loadable');
   await bundle.body.cancel();
+  for (const file of ['client.graph.js', 'client.graph-layout.js']) {
+    const url = new URL(entry.id + '/' + file, bundleUrl);
+    url.searchParams.set('rev', entry.rev);
+    const chunk = await ctx.clientModules.fetchBundle(new Request(url));
+    assert.equal(chunk.status, 200, 'Missing graph tab chunk: ' + file);
+    await chunk.body.cancel();
+  }
 
   const handler = ctx.connection.createSharedFetchHandler('/api');
   const endpoint = 'http://localhost/api/omd/model-settings';
