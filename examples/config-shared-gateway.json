@@ -1,0 +1,11 @@
+{
+  "maxParallel": 2,
+  "maxAttempts": 2,
+  "providerLimits": {"YOUR_GATEWAY_ID": 2},
+  "modelLimits": {"YOUR_GATEWAY_ID": {"YOUR_QWEN4_ID": 1}},
+  "routes": {
+    "explore": [{"provider": "YOUR_GATEWAY_ID", "model": "YOUR_QWEN4_ID"}],
+    "review": [{"provider": "YOUR_GATEWAY_ID", "model": "YOUR_DEEPSEEK_FLASH_ID"}],
+    "test": [{"provider": "YOUR_GATEWAY_ID", "model": "YOUR_DEEPSEEK_FLASH_ID"}]
+  }
+}

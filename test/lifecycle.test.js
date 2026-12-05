@@ -34,7 +34,8 @@ function setup(t, nodes, config) {
       arguments: {name: assignment.dispatchName, ...args}};
   }
   function start(assignment, childId, runId) {
-    const child = {id: childId, name: assignment.dispatchName, session: {header: {
+    const events = [];
+    const child = {id: childId, name: assignment.dispatchName, session: {events, seq: 0, snapshotEvents: offset => events.slice(offset), header: {
       id: childId, origin: 'subagent', parentSession: parent.id,
       agentPreset: assignment.kind === 'read' ? 'omd-research' : 'omd-worker',
     }}};
@@ -126,6 +127,20 @@ test('rejects wrong route or tool and reserves only one admitted dispatch', asyn
   assert.equal(h.node(a.id).failure, 'task');
 });
 
+test('normal child stop cannot pass a verification node without matching native tool evidence', async t => {
+  const h = setup(t, [{id: 'gate', task: 'verify', kind: 'verify', category: 'test'}]);
+  const graph = readGraph(h.parent.id);
+  graph.nodes[0].verify = {command: 'npm test', cwd: '.'};
+  writeGraph(h.parent.id, graph);
+  const [a] = h.assignments();
+  let event;
+  await h.hooks['tools/execute'](h.invocation(a), async () => { event = h.start(a, 'worker', 'run'); });
+  h.end(event, 'completed', 'everything passed');
+  assert.equal(h.node(a.id).native.stopReason, 'completed');
+  assert.equal(h.node(a.id).failure, 'verification');
+  assert.equal(h.node(a.id).evidence, 'everything passed');
+});
+
 test('blocks unclaimed calls in a tracked graph and preserves standalone delegation', async t => {
   const h = setup(t, [read('a')]);
   const graph = readGraph(h.parent.id);
@@ -149,4 +164,57 @@ test('only typed native model failures advance to fallback on retry', async t =>
   }
   assert.equal(h.node('a').routeIndex, 0);
   assert.equal(h.node('b').routeIndex, 1);
+});
+
+test('a terminal typed provider error after child startup can select a fallback', async t => {
+  const h = setup(t, [read('a'), read('b')], {routes: {explore: [
+    {provider: 'local', model: 'qwen'}, {provider: 'remote', model: 'flash'},
+  ]}});
+  for (const a of h.assignments()) {
+    const exec = h.invocation(a, {provider: 'local', model: 'qwen'});
+    let event;
+    await h.hooks['tools/execute'](exec, async () => { event = h.start(a, a.id, 'run-' + a.id); });
+    const {events} = h.children.get(a.id).session;
+    events.push({type: 'turn/end', data: {reason: {kind: 'error', error: {code: 'RATE_LIMIT'}}}});
+    if (a.id === 'b') events.push({type: 'turn/end', data: {reason: {kind: 'completed'}}});
+    h.end(event, 'error', 'failed');
+    writeGraph(h.parent.id, retry(readGraph(h.parent.id), {id: a.id}));
+  }
+  assert.equal(h.node('a').routeIndex, 1);
+  assert.equal(h.node('b').routeIndex, 0);
+});
+
+test('a parent model switch that saturates the new provider returns the unlaunched claim to the queue', async t => {
+  const h = setup(t, [read('a'), {...read('b'), category: 'quick'}], {
+    maxAttempts: 1, providerLimits: {remote: 1}, routes: {quick: [{provider: 'remote', model: 'flash'}]},
+  });
+  const [inherited, explicit] = h.assignments();
+  h.parent.route = {provider: 'remote', model: 'flash'};
+  const first = h.invocation(inherited);
+  assert.throws(() => h.hooks['tools/execute'](first, () => assert.fail('saturated route')), {code: 'OMD_DEFERRED'});
+  h.hooks['tools/result'](first, {isError: true, error: {message: 'provider limit'}});
+  const deferred = h.node('a');
+  assert.equal(deferred.state, 'planned');
+  assert.equal(deferred.attempts, 0);
+  assert.equal(deferred.native, undefined);
+  assert.equal(deferred.effectiveRoute, undefined);
+  const event = deferred.history.at(-1);
+  assert.equal(event.event, 'dispatch-deferred');
+  assert.equal(event.name, inherited.dispatchName);
+  assert.equal(event.attempt, 1);
+  assert.match(event.reason, /limit/i);
+  assert.equal(h.node('b').state, 'running');
+  assert.deepEqual(h.assignments(), []);
+  let child;
+  await h.hooks['tools/execute'](h.invocation(explicit, h.parent.route), async () => {
+    child = h.start(explicit, 'b-child', 'b-run');
+  });
+  h.end(child, 'completed', 'b done');
+  const [next] = h.assignments();
+  assert.equal(next.id, 'a');
+  assert.equal(next.attempt, 1);
+  assert.notEqual(next.dispatchName, inherited.dispatchName);
+  assert.throws(() => h.hooks['tools/execute'](first, () => assert.fail('stale dispatch')), /dispatchName/);
+  await h.hooks['tools/execute'](h.invocation(next), async () => h.start(next, 'a-child', 'a-run'));
+  assert.equal(h.node('a').native.runId, 'a-run');
 });
