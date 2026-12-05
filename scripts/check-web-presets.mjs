@@ -1,13 +1,24 @@
+import { checkNativeRead, readChildRoute } from './check-native-read.mjs';
 import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { runProfile } from '@deepseek-ai/dsh/profile-boot';
 import { loadLayeredEnv } from '@deepseek-ai/dsh-app-boot';
 
 const expected = ['oh-my-dsh', 'omd-research', 'omd-worker'];
+// These overlays belong only to the disposable profile boot. A real child
+// provider can be supplied by the host's environment or an explicit overlay.
+const selectionPatch = join(process.env.DSH_HOME, 'test-model-selection.patch.yml');
+await writeFile(selectionPatch, JSON.stringify([{
+  id: 'subagent-model-selection-settings',
+  config: { enabled: true, allowedModels: [readChildRoute()] },
+}]), { flag: 'wx' });
+const patchFiles = [process.env.OMD_E2E_PROVIDER_PATCH, selectionPatch].filter(Boolean);
 const { ctx, shutdown } = await runProfile({
   environment: loadLayeredEnv('dsh'),
   profile: 'web',
-  patchFiles: [],
+  patchFiles,
   args: ['--no-open', '--host', '127.0.0.1', '--port', '0'],
 });
 
@@ -38,6 +49,7 @@ try {
     await scope[Symbol.asyncDispose]();
   }
   console.error(`DSH Web: ${expected.join(', ')} active, four parent tools visible, default standard.`);
+  await checkNativeRead(ctx);
 } catch (error) {
   exitCode = 1;
   console.error(error);

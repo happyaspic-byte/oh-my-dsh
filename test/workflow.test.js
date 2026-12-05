@@ -18,8 +18,12 @@ test('mocked host tool registration and per-session graph lifecycle',async()=>{
     const claimed=(await call('claim',{provider:'spoofed'})).claimed[0];
     assert.equal(claimed.tool,'omd_research');
     assert.deepEqual(claimed.effectiveRoute,{provider:'gateway',model:'Qwen4'});
-    await call('attach',{id:'a',child:'agent-1'});
-    const done=await call('report',{id:'a',outcome:'reported',evidence:'mock settlement',settled:true});assert.equal(done.status,'reported-complete');assert.equal(done.verified,false);
+    assert.ok(claimed.dispatchName);
+    await assert.rejects(call('attach',{id:'a',child:'agent-1'}), /recorded by DSH/);
+    await assert.rejects(call('report',{id:'a',outcome:'reported',evidence:'mock settlement',settled:true}), /recorded by DSH/);
+    const done=await call('cancel',{id:'a'});
+    assert.equal(done.nodes[0].state,'cancelled');
+    assert.equal(done.verified,false);
     assert.deepEqual(await call('route',{category:'quick'}),[{inherit:true}]);
     await assert.rejects(()=>tool.execute({action:'status'},{agent:{},signal:new AbortController().signal}),/native agent/);
   }finally{if(previous===undefined)delete process.env.DSH_HOME;else process.env.DSH_HOME=previous;rmSync(home,{recursive:true,force:true});}
