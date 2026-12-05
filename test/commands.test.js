@@ -87,3 +87,15 @@ test('/dag-status reports the session’s graph and recovery state without queui
   assert.deepEqual(readFileSync(path), before);
   assert.equal(messages.length, 0);
 });
+
+test('a failure while submitting to the native inbox leaves the request visible and manually retryable', async t => {
+  const {agent, invoke, messages} = await setup(t);
+  const enqueue = agent.followup;
+  agent.followup = () => { throw new Error('inbox unavailable'); };
+  assert.throws(() => invoke('dag-ulw',' run lint'), /inbox unavailable/);
+  assert.match(invoke('dag-status').text, /interrupted \(not-delivered\).*run lint/);
+  assert.equal(messages.length, 0);
+  agent.followup = enqueue;
+  assert.equal(invoke('dag-ulw',' run lint').kind, 'success');
+  assert.equal(messages.length, 1);
+});
