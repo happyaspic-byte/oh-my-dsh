@@ -9,13 +9,15 @@ test('mocked host tool registration and per-session graph lifecycle',async()=>{
   const home=mkdtempSync(join(tmpdir(),'omd-workflow-')); const previous=process.env.DSH_HOME;process.env.DSH_HOME=home;
   try{
     let tool,registered=false;
-    await apply({loader:{config:{bareModuleBaseUrl:import.meta.url},internal:{async import(spec){assert.equal(spec,'@deepseek-ai/dsh-tools');return{defineTool:x=>x};}}},tools:{register(x){tool=x;registered=true;return()=>{};}},effect(fn){return fn();}});
+    await apply({loader:{config:{bareModuleBaseUrl:import.meta.url},internal:{async import(spec){if(spec==='@deepseek-ai/dsh-subagent')return {parentAgentOptionsForDelegation:agent=>agent.route};assert.equal(spec,'@deepseek-ai/dsh-tools');return{defineTool:x=>x};}}},tools:{register(x){tool=x;registered=true;return()=>{};}},effect(fn){return fn();}});
     assert.equal(registered,true);assert.equal(tool.name,'omd_graph');
-    const call=async(action,payload={},session='parent')=>JSON.parse(await tool.execute({action,payload:JSON.stringify(payload)},{agent:{id:session},signal:new AbortController().signal}));
+    const call=async(action,payload={},session='parent')=>JSON.parse(await tool.execute({action,payload:JSON.stringify(payload)},{agent:{id:session,route:{provider:'gateway',model:'Qwen4'}},signal:new AbortController().signal}));
     assert.equal((await call('status')).status,'no-plan');
     await call('init',{goal:'mock test',nodes:[{id:'a',task:'inspect',kind:'read',category:'explore'}]});
     assert.equal((await call('status',{},'other')).status,'no-plan');
-    assert.equal((await call('claim')).claimed[0].tool,'omd_research');
+    const claimed=(await call('claim',{provider:'spoofed'})).claimed[0];
+    assert.equal(claimed.tool,'omd_research');
+    assert.deepEqual(claimed.effectiveRoute,{provider:'gateway',model:'Qwen4'});
     await call('attach',{id:'a',child:'agent-1'});
     const done=await call('report',{id:'a',outcome:'reported',evidence:'mock settlement',settled:true});assert.equal(done.status,'reported-complete');assert.equal(done.verified,false);
     assert.deepEqual(await call('route',{category:'quick'}),[{inherit:true}]);
