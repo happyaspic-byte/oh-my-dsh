@@ -4,6 +4,6 @@
     {"id":"explore","task":"Inspect code and document constraints","category":"explore","kind":"read","deps":[],"writeScopes":[]},
     {"id":"backend","task":"Implement API changes only in src/api","category":"deep","kind":"write","deps":["explore"],"writeScopes":["src/api"]},
     {"id":"frontend","task":"Implement UI changes only in src/ui","category":"visual-engineering","kind":"write","deps":["explore"],"writeScopes":["src/ui"]},
-    {"id":"check","task":"Run approved tests and report exact exit status/output","category":"test","kind":"verify","deps":["backend","frontend"],"writeScopes":[]}
+    {"id":"check","task":"Run approved tests and report exact exit status/output","category":"test","kind":"verify","verify":{"command":"npm test","cwd":"."},"deps":["backend","frontend"],"writeScopes":[]}
   ]
 }
