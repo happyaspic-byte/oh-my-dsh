@@ -4,7 +4,6 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import { call, graph, plainText, ScriptedModel, waitForReply } from './fixture-model.mjs';
 
 const route = { provider: 'omd-ci-pipeline', model: 'pipeline-fixture' };
@@ -148,8 +147,36 @@ export async function checkNativePipeline(ctx) {
       agentOptions: route,
       setup: async scope => { await ctx.agentPresets.mount(scope, 'oh-my-dsh'); },
     });
-    handle.agent.followup(createUserMessage({ source: { kind: 'user' }, content: [reply(plan.goal)] }));
-    await waitForReply(handle.agent, done, 60000);
+    const parent = handle.agent;
+    const executeCommand = line => ctx.commands.execute(parent, line, [], AbortSignal.timeout(10000));
+    const handler = ctx.connection.createSharedFetchHandler('/api');
+    const graphRequest = (id, options = {}) => {
+      const url = new URL('http://localhost/api/omd/graph');
+      url.searchParams.set('sessionId', id);
+      if (options.checkRevision) url.searchParams.set('checkRevision', '1');
+      return handler.fetch(new Request(url, { method: options.method ?? 'GET' }), ctx.connection.browserPeer);
+    };
+    const commands = ctx.commands.list(parent).map(entry => entry.name);
+    for (const name of ['dag-ulw', 'dag-status']) assert.ok(commands.includes(name), name);
+    const emptyView = await graphRequest(parentId);
+    assert.equal(emptyView.status, 200);
+    const empty = await emptyView.json();
+    assert.equal(empty.sessionId, parentId);
+    assert.equal(empty.status, 'no-plan');
+    assert.deepEqual(empty.nodes, []);
+    const emptyStatus = await executeCommand('/dag-status');
+    assert.equal(emptyStatus.result.kind, 'success');
+    assert.match(emptyStatus.result.text, /no graph/i);
+    assert.equal((await executeCommand('/dag-ulw')).result.kind, 'error');
+    assert.equal(parent.session.deriveMessages().filter(message => message.source?.kind === 'user').length, 0);
+
+    const commandLine = '/dag-ulw ' + plan.goal;
+    const launched = await executeCommand(commandLine);
+    assert.equal(launched.result.kind, 'success');
+    const messages = await waitForReply(parent, done, 60000);
+    const submissions = messages.filter(message => message.source?.kind === 'user');
+    assert.equal(submissions.length, 1, 'The native command must send exactly one user request to the coordinator');
+    assert.equal(plainText(submissions[0].content), commandLine);
 
     const status = events.findLast(event => event.id === parentId && event.name === 'omd_graph' && event.args.action === 'status');
     const { nodes, verified } = JSON.parse(status.result.value);
@@ -167,11 +194,48 @@ export async function checkNativePipeline(ctx) {
     assert.equal(verifiedCommand.result.value.exitCode, 0);
     assert.equal(check.verification.evidence.callId, verifiedCommand.callId);
     assert.equal(check.verification.evidence.runId, check.native.runId);
+    const summary = await executeCommand('/dag-status');
+    assert.equal(summary.result.kind, 'success');
+    assert.match(summary.result.text, /verified/);
+    assert.match(summary.result.text, /3\/3/);
+    const view = await graphRequest(parentId, { checkRevision: true });
+    assert.equal(view.status, 200);
+    const dashboard = await view.json();
+    assert.equal(dashboard.sessionId, parentId);
+    assert.equal(dashboard.status, 'verified');
+    assert.equal(dashboard.verified, true);
+    assert.ok(typeof dashboard.graphVersion === 'string' && dashboard.graphVersion.length > 0);
+    assert.deepEqual(dashboard.nodes.map(node => [node.id, node.state, node.deps, node.writeScopes]), [
+      ['scan', 'reported', [], []], ['fix', 'reported', ['scan'], ['cli.cjs']], ['check', 'reported', ['fix'], []],
+    ]);
+    assert.equal(dashboard.nodes[0].evidence, digest);
+    assert.equal((await graphRequest(scan.native.childSessionId)).status, 404);
+    assert.equal((await graphRequest(randomUUID())).status, 404);
+    assert.ok((await graphRequest(parentId, { method: 'POST' })).status >= 400);
+    const refreshed = await graphRequest(parentId);
+    assert.equal(refreshed.status, 200);
+    assert.equal((await refreshed.json()).graphVersion, dashboard.graphVersion);
     assert.equal(readFileSync(join(root, 'cli.cjs'), 'utf8'), "console.log('" + digest + "');\n");
     const gitOutput = execFileSync('git', ['diff', '--name-only'], { cwd: root, encoding: 'utf8' });
     assert.equal(gitOutput.trim(), 'cli.cjs');
     assert.equal(execFileSync(process.execPath, ['cli.cjs'], { cwd: root, encoding: 'utf8' }).trimEnd(), digest);
-    console.error('DSH Web: Research inspected a PE header, Worker edited a fingerprint CLI, and a separate Worker verified it.');
+
+    writeFileSync(join(root, 'cli.cjs'), "console.log('changed since verification');\n");
+    const recheck = await graphRequest(parentId, { checkRevision: true });
+    assert.equal(recheck.status, 200);
+    const stale = await recheck.json();
+    assert.equal(stale.status, 'needs-attention');
+    assert.equal(stale.verified, false);
+    assert.equal(stale.graphVersion, dashboard.graphVersion);
+    assert.equal(stale.nodes[2].verification.reason, 'revision-stale-or-unavailable');
+
+    await handle.dispose();
+    handle = undefined;
+    const archived = await graphRequest(parentId);
+    assert.equal(archived.status, 200);
+    assert.equal((await archived.json()).graphVersion, dashboard.graphVersion);
+    assert.equal(ctx.agents.get(parentId), undefined, 'Viewing a stored graph must leave its parent inactive');
+    console.error('DSH Web: /dag-ulw ran PE inspection, a CLI edit and verification. /dag-status and the graph view confirmed the three lanes.');
   } finally {
     await handle?.dispose();
     for (const dispose of disposers.reverse()) dispose();

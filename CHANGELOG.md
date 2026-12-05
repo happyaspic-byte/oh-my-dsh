@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0-alpha.6
+
+- Start a graph task from the parent session with `/dag-ulw <task>`. Use `/dag-status` to inspect progress without an additional model turn.
+- Add the OMD Graph conversation tab with a dependency diagram and per-task model, attempt and verification details. The view can inspect a saved graph after reopening its session.
+
 ## 0.1.0-alpha.5
 
 - Add a read-only `omd_pe_info` Research tool for changes involving Windows executables. It reads at most 64 MiB and reports file size, SHA-256 and basic PE headers.

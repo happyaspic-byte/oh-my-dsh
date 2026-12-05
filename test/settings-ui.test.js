@@ -19,7 +19,7 @@ const groups = [
   {id:'cloud', models:[{id:'Qwen4'}, {id:'Flash'}]},
 ];
 
-test('the Web package exposes its form in Settings and on the installed plugin', () => {
+test('the Web package registers the settings form and the session graph tab', () => {
   const entries = new Map();
   let onCalls = 0;
   const allowed = new Set([...plugin.inject, 'effect', 'on']);
@@ -39,9 +39,13 @@ test('the Web package exposes its form in Settings and on the installed plugin',
   plugin.apply(ctx);
   const settings = entries.get('settings.section');
   const bundle = entries.get('plugins.bundle.config');
+  const graph = entries.get('conversation.view');
   assert.equal(settings.entry.label(), 'Oh My DSH');
   assert.equal(bundle.entry.key, pkg.name);
   assert.equal(settings.component, bundle.component);
+  assert.equal(graph.entry.id, 'omd-graph');
+  assert.equal(typeof graph.component, 'function');
+  assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-conversation'));
   const face = settings.entry.inject();
   assert.equal(face.getCatalog(), groups);
   face.watchCatalog(() => {})();
