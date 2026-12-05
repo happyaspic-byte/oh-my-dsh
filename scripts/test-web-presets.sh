@@ -18,7 +18,7 @@ target=$(node -p "require('./package.json').engines.dsh")
 archive=$(npm pack --silent --pack-destination "$test_dir")
 npm install --prefix "$runtime_dir" --no-save --no-package-lock --no-audit --no-fund \
   "@deepseek-ai/dsh@$target" "@deepseek-ai/dsh-app-boot@$target"
-cp scripts/check-web-presets.mjs scripts/check-native-read.mjs scripts/fixture-model.mjs "$runtime_dir/"
+cp scripts/check-*.mjs scripts/fixture-model.mjs "$runtime_dir/"
 
 export DSH_HOME="$test_dir/dsh-home" DSH_TELEMETRY_DISABLED=1
 cd "$test_dir/workspace"

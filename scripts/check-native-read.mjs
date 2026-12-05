@@ -1,17 +1,16 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
-
-import { call, graph, plainText, ScriptedModel } from './fixture-model.mjs';
+import { call, graph, plainText, ScriptedModel, waitForReply } from './fixture-model.mjs';
 
 const provider = 'omd-ci';
 const model = 'read-fixture';
 const tokenPattern = /omd-proof-[a-f0-9]{48}/;
-// Only the provider is scripted. Its sole inputs are the filename and the
-// ordinary model request. The random file contents stay in the test harness.
+
+// The child learns the path from its delegated prompt and the token from the
+// read result. Neither is supplied to the child's fixture adapter.
 class ReadFixture extends ScriptedModel {
   constructor(parentId, path, route) {
     super(route.provider, route.model);
@@ -26,7 +25,12 @@ class ReadFixture extends ScriptedModel {
     const result = results.at(-1);
     if (result?.isError) throw new Error('DSH tool failed: ' + plainText(result.content));
     if (sessionId !== this.parentId) {
-      if (!result) return call('read', { file_path: this.path });
+      if (!result) {
+        const prompt = messages.filter(m => m.role === 'user').map(m => plainText(m.content)).join('\n');
+        const path = prompt.match(/Use read on (.+) and return only the token in the file\./)?.[1];
+        assert.ok(path, 'The native child received a read request with the fixture path');
+        return call('read', { file_path: path });
+      }
       const match = plainText(result.content).match(tokenPattern);
       assert.ok(match, 'Child read result must contain file evidence');
       return reply(match[0]);
@@ -57,7 +61,6 @@ class ReadFixture extends ScriptedModel {
     }
     return reply('Waiting for the native Research result.');
   }
-
 }
 
 const useLiveChild = Boolean(process.env.OMD_E2E_CHILD_PROVIDER);
@@ -70,9 +73,6 @@ export function readChildRoute() {
 
 export async function checkNativeRead(ctx) {
   const route = readChildRoute();
-  const configDir = join(process.env.DSH_HOME, 'oh-my-dsh');
-  await mkdir(configDir, { recursive: true });
-  await writeFile(join(configDir, 'config.json'), JSON.stringify({ routes: { explore: [route] } }), { flag: 'wx' });
   const parentId = randomUUID();
   const path = join(process.cwd(), 'evidence.txt');
   const expected = 'omd-proof-' + randomBytes(24).toString('hex');
@@ -80,14 +80,18 @@ export async function checkNativeRead(ctx) {
   const before = await stat(path, { bigint: true });
   const removeAdapter = ctx.llm.registerAdapter([provider], new ReadFixture(parentId, path, { provider, model }));
   const removeChildAdapter = useLiveChild ? undefined
-    : ctx.llm.registerAdapter([route.provider], new ReadFixture(parentId, path, route));
+    : ctx.llm.registerAdapter([route.provider], new ReadFixture(parentId, undefined, route));
   const resultEvents = [];
   const starts = [];
   const ends = [];
   const releaseStart = ctx.on('subagent/start', event => { starts.push(event); });
   const releaseEnd = ctx.on('subagent/end', event => { ends.push(event); });
   const releaseResults = ctx.on('tools/result', (exec, result) => {
-    resultEvents.push({ sessionId: exec.agent?.id, preset: exec.agent?.session.header.agentPreset, model: exec.agent?.options.model, provider: exec.agent?.options.provider, name: exec.name, args: exec.arguments, result });
+    const agent = exec.agent;
+    resultEvents.push({
+      sessionId: agent?.id, preset: agent?.session.header.agentPreset, model: agent?.options.model,
+      provider: agent?.options.provider, name: exec.name, args: exec.arguments, result,
+    });
   });
   let handle;
   try {
@@ -96,24 +100,18 @@ export async function checkNativeRead(ctx) {
       setup: async agentCtx => { await ctx.agentPresets.mount(agentCtx, 'oh-my-dsh'); },
     });
     handle.agent.followup(createUserMessage({
-      source: { kind: 'user' }, content: [{ type: 'text', text: 'Delegate a read of ' + path + ' to OMD Research and return its token.' }],
+      source: { kind: 'user' },
+      content: [{ type: 'text', text: 'Delegate a read of ' + path + ' to OMD Research and return its token.' }],
     }));
     const timeoutMs = useLiveChild ? 120000 : 30000;
-    const deadline = Date.now() + timeoutMs;
-    let messages;
-    do {
-      await delay(50);
-      messages = handle.agent.session.deriveMessages();
-      if (messages.some(message => message.role === 'assistant' && plainText(message.content) === expected)) break;
-    } while (Date.now() < deadline);
-    assert.ok(messages.some(message => message.role === 'assistant' && plainText(message.content) === expected),
-      'Parent did not return child evidence; tools: ' + resultEvents.map(e => e.name + (e.result.isError ? ' (failed)' : '')).join(', '));
+    const messages = await waitForReply(handle.agent, expected, timeoutMs);
     assert.equal(starts.length, 1);
     const [start] = starts;
     assert.equal(start.parentSessionId, parentId);
     assert.equal(start.provider, 'spawn');
     const [end] = ends;
-    const notice = messages.find(message => message.source?.kind === 'subagent-settled' && message.source.senderSessionId === start.id);
+    const notice = messages.find(message =>
+      message.source?.kind === 'subagent-settled' && message.source.senderSessionId === start.id);
     assert.ok(notice && plainText(notice.content).includes(expected), 'Parent received native child evidence');
     assert.equal(ends.length, 1);
     assert.equal(end?.runId, start.runId);
