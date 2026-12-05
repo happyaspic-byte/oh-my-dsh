@@ -31,8 +31,8 @@ window.__ModuleLoader__.load({
             // show a new live execution phase even when the ledger version matches.
             setState(old => ({
               graph, checking:false, error:null,
-              checked:check && graph.status !== 'no-plan' ? {at:Date.now(), status:graph.status, version:graph.graphVersion}
-                : old.checked?.version === graph.graphVersion ? old.checked : null,
+              checked:check && graph.nodes.length ? {at:Date.now(), status:graph.status, version:graph.graphVersion}
+                : graph.nodes.length && old.checked?.version === graph.graphVersion ? old.checked : null,
             }));
           } catch (error) {
             if (closed || pending.signal.aborted) return;
@@ -108,6 +108,10 @@ window.__ModuleLoader__.load({
       .omd-graph-detail details {margin-top:12px;font-size:12px;overflow-wrap:anywhere}
       .omd-graph-detail summary {cursor:pointer}.omd-graph-detail code {font-size:12px}
       .omd-graph-empty {display:grid;gap:8px;justify-items:start;padding:16px 0}
+      .omd-graph-request {border-inline-start:3px solid var(--og-line);padding:4px 12px;margin:12px 0}
+      .omd-graph-request h3 {font-size:14px}.omd-graph-request p {margin-top:4px;overflow-wrap:anywhere;font-size:13px}
+      .omd-graph-request[data-tone="active"] {border-color:var(--og-accent)}
+      .omd-graph-request p {color:var(--og-ink)}.omd-graph-request .omd-graph-note {font-size:12px;color:var(--og-muted)}
       @container (max-width:650px) {.omd-graph .omd-graph-work {grid-template-columns:minmax(0,1fr)}.omd-graph-canvas {max-height:46vh}}
     `;
 
@@ -192,6 +196,24 @@ window.__ModuleLoader__.load({
           h('summary', null, t('graphEvidence')), h('p', null, node.evidence)));
     }
 
+    const requestMessages = new Map([
+      ['queued', ['graphRequestQueued', 'graphRequestWaiting', 'active']],
+      ['awaiting-plan', ['graphRequestPlanning', 'graphRequestWaiting', 'active']],
+      ['failed', ['graphRequestFailed', 'graphRequestRetry', 'error']],
+      ['interrupted', ['graphRequestInterrupted', 'graphRequestRetry', 'warn']],
+      ['finished-without-plan', ['graphRequestNoPlan', 'graphRequestReadReply', 'neutral']],
+    ]);
+
+    function RequestNotice({request, t}) {
+      const [title, hint, tone] = requestMessages.get(request.state);
+      return h('div', {className:'omd-graph-request',role:'status','data-tone':tone,'data-omd-graph-request':request.state},
+        h('h3', null, t(title)),
+        request.task && h('p', {'data-omd-request-task':true,dir:'auto'}, request.task),
+        request.reason && h('p', {className:'omd-graph-note'}, t('graphReason') + ' · ',
+          h('code', {'data-omd-request-reason':true}, request.reason)),
+        h('p', {className:'omd-graph-note'}, t(hint)));
+    }
+
     function Graph({sessionId, t, watchReset, graphLayout}) {
       const {graph, checked, error, checking, refresh} = useGraph(sessionId, watchReset);
       const [selected, setSelected] = useState(null);
@@ -203,15 +225,19 @@ window.__ModuleLoader__.load({
         graph?.nodes.find(n => n.reconciliation || n.state === 'failed') ??
         graph?.nodes.find(n => n.state === 'running') ?? graph?.nodes[0];
       const populated = graph && graph.status !== 'no-plan' && active;
+      const request = graph?.available !== false && requestMessages.has(graph?.request?.state)
+        ? h(RequestNotice, {request:graph.request, t}) : null;
       return h('section', {className:'omd-graph','data-omd-graph':sessionId,'aria-label':t('graphTitle')},
         h('style', null, styles),
+        populated && request && h('div', null, request, h('p', {className:'omd-graph-note'}, t('graphPrevious'))),
         h('div', {className:'omd-graph-head'}, h('h2', null, graph?.goal || t('graphTitle')),
           populated && h('button', {type:'button',className:'omd-graph-action','data-omd-refresh':true,
             disabled:checking, onClick:() => refresh(true)}, t(checking?'graphChecking':'graphRefresh'))),
         error && h('p', {role:'alert'}, t(graph && error === 'graphError' ? 'graphUpdateError' : error), ' ',
           h('button', {type:'button',className:'omd-graph-action',onClick:() => refresh(false)}, t('graphRetry'))),
         !graph && !error && h('p', {role:'status',className:'omd-graph-note'}, t('graphLoading')),
-        graph?.status === 'no-plan' && h('div', {className:'omd-graph-empty','data-omd-graph-empty':true},
+        !populated && request,
+        graph?.status === 'no-plan' && !request && h('div', {className:'omd-graph-empty','data-omd-graph-empty':true},
           h('h3', null, t('graphEmpty')), h('p', {className:'omd-graph-note'},
             t(graph.available === false ? 'graphPresetHint' : 'graphEmptyHint'))),
         populated && h('div', {className:'omd-graph-summary'}, badge(t,graph.status),
@@ -219,7 +245,7 @@ window.__ModuleLoader__.load({
           checked && h('span', {'data-omd-graph-checked':true}, t('graphLastCheck')+' · ',
             checked.status !== graph.status && reason(t,checked.status)+' · ',
             h('time', {dateTime:new Date(checked.at).toISOString()}, new Date(checked.at).toLocaleString()))),
-        graph && graph.status !== 'no-plan' && !layout && h('p', {role:'alert'}, t('graphInvalid')),
+        graph && graph.status !== 'no-plan' && !layout && (active || !request) && h('p', {role:'alert'}, t('graphInvalid')),
         populated && layout && h('div', {className:'omd-graph-work'},
           h(Diagram, {t, graph, layout, selected:active.id, select:setSelected}),
           h(Detail, {t, node:active, nodes:graph.nodes, select:setSelected})));

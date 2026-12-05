@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
+import {acceptPlanningRequest} from '../lib/dag-request.js';
+import {readGraph} from '../lib/store.js';
 import {apply} from '../lib/workflow.js';
 
-test('mocked host tool registration and per-session graph lifecycle',async()=>{
+test('mocked host tool registration and per-session graph lifecycle',async t=>{
   const home=mkdtempSync(join(tmpdir(),'omd-workflow-')); const previous=process.env.DSH_HOME;process.env.DSH_HOME=home;
   try{
     let tool, afterEnsure;
@@ -63,5 +65,43 @@ test('mocked host tool registration and per-session graph lifecycle',async()=>{
     assert.deepEqual((await call('claim')).claimed[0].verify,verify);
     assert.deepEqual(await call('route',{category:'quick'}),[{inherit:true}]);
     await assert.rejects(()=>tool.execute({action:'status'},{agent:{},signal:new AbortController().signal}),/native agent/);
+
+    await t.test('only the slash turn creating a valid graph consumes the request', async () => {
+      const events = [];
+      const id = 'request-parent';
+      const agent = {id, session:{id, get seq() { return events.length; }, eventAt:seq => events[seq]}};
+      const exec = {agent, signal:new AbortController().signal};
+      const run = async (action, payload = {}) => JSON.parse(await tool.execute({action, payload:JSON.stringify(payload)}, exec));
+      const messageId = 'request-message';
+      const message = {id:messageId, source:{kind:'user'}, content:[{type:'text', text:'/dag-ulw ' + proposed.goal}]};
+      acceptPlanningRequest(agent, messageId, proposed.goal);
+      events.push({type:'agent/inbox/spliced', data:{target:'next-turn', start:0, inserted:[message]}});
+      assert.equal((await run('status')).request.state, 'queued');
+      events.push({type:'turn/start', data:{turn:1}},
+                  {type:'user/message', data:message});
+      await assert.rejects(run('init', {goal:proposed.goal, nodes:[]}), /no nodes/);
+      assert.equal((await run('status')).request.state, 'awaiting-plan');
+      assert.equal((await run('init', proposed)).request, undefined);
+      assert.equal(readGraph(id).planningRequestId, messageId);
+      await assert.rejects(run('init', proposed), /unfinished/);
+      await run('cancel', {id:'a'});
+      events.push({type:'turn/end', data:{turn:1, reason:{kind:'completed'}}},
+                  {type:'turn/start', data:{turn:2}},
+                  {type:'user/message', data:{id:'ordinary', source:{kind:'user'}}});
+      assert.equal((await run('init', {...proposed, goal:'New ordinary plan'})).request, undefined);
+      assert.equal(readGraph(id).planningRequestId, undefined);
+      assert.equal(readGraph(id).lastPlanningRequestId, messageId);
+      await run('cancel', {id:'a'});
+      events.push({type:'turn/end', data:{turn:2, reason:{kind:'completed'}}});
+
+      const late = {id:'late-plan', source:{kind:'user'}, content:[{type:'text', text:'/dag-ulw Inspect another file'}]};
+      acceptPlanningRequest(agent, late.id, 'Inspect another file');
+      events.push({type:'turn/start', data:{turn:3}},
+                  {type:'user/message', data:late});
+      afterEnsure = () => events.push({type:'turn/end', data:{turn:3, reason:{kind:'completed'}}});
+      await assert.rejects(run('init', proposed), /request changed/);
+      assert.equal(readGraph(id).goal, 'New ordinary plan');
+      assert.equal((await run('status')).request.state, 'finished-without-plan');
+    });
   }finally{if(previous===undefined)delete process.env.DSH_HOME;else process.env.DSH_HOME=previous;rmSync(home,{recursive:true,force:true});}
 });

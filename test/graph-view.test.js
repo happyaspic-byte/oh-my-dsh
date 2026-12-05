@@ -4,6 +4,7 @@ import {mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync} from 'no
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
+import {acceptPlanningRequest} from '../lib/dag-request.js';
 import {createGraph} from '../lib/graph.js';
 import {registerGraphView} from '../lib/graph-view.js';
 import {graphPath, writeGraph} from '../lib/store.js';
@@ -24,6 +25,11 @@ function api(t) {
   const headers = new Map(['parent', 'other'].map(id => [id, {id, agentPreset:'oh-my-dsh'}]));
   const selectedPresets = new Map();
   const residents = new Map();
+  const histories = new Map();
+  const sessionFor = id => ({
+    id, header:headers.get(id), get seq() { return histories.get(id)?.length ?? 0; },
+    eventAt:seq => histories.get(id)?.[seq],
+  });
   let route;
   registerGraphView({
     connection:{fetch:{register(entry) { route = entry; }}},
@@ -34,7 +40,7 @@ function api(t) {
         signal.throwIfAborted();
         const header = headers.get(id);
         if (!header) throw Object.assign(new Error(), {code:'SESSION_QUERY_SESSION_NOT_FOUND'});
-        return inspect({header});
+        return inspect(sessionFor(id));
       },
     },
     sessionProjections:{snapshot:() => ({values:{subagentCatalog:[]}})},
@@ -42,7 +48,7 @@ function api(t) {
   assert.deepEqual(route.methods, ['GET']);
   assert.equal(route.path, '/api/omd/graph');
   const get = query => route.fetch(new Request('http://localhost' + route.path + '?' + query));
-  return {get, headers, selectedPresets, residents, snapshot:async (id, refresh = false) =>
+  return {get, headers, selectedPresets, residents, histories, sessionFor, snapshot:async (id, refresh = false) =>
     (await get('sessionId=' + id + (refresh ? '&checkRevision=1' : ''))).json()};
 }
 
@@ -75,6 +81,47 @@ test('ordinary sessions read their own graph and forks never fall back to their 
   graph.nodes[0].evidence = 'Updated report';
   writeGraph('parent', graph);
   assert.notEqual((await snapshot('parent')).graphVersion, data.graphVersion);
+});
+
+test('an accepted slash request has zero lanes until init and cannot borrow an older graph’s outcome', async t => {
+  const {snapshot, histories, sessionFor} = api(t);
+  const session = sessionFor('parent');
+  const task = 'Summarize the project README';
+  const message = {id:'message-a', source:{kind:'user'}, content:[{type:'text', text:'/dag-ulw ' + task}]};
+  acceptPlanningRequest({id:session.id, session}, 'message-a', task);
+  const events = [{type:'agent/inbox/spliced', data:{target:'next-turn', start:0, inserted:[message]}}];
+  histories.set('parent', events);
+  const waiting = await snapshot('parent');
+  assert.equal(waiting.status, 'planning');
+  assert.equal(waiting.request.state, 'queued');
+  assert.equal(waiting.request.task, task);
+  assert.deepEqual(waiting.nodes, []);
+  assert.equal(waiting.graphVersion, null);
+  assert.equal((await snapshot('other')).status, 'no-plan');
+
+  events.push(
+    {type:'turn/start', data:{turn:1}},
+    {type:'user/message', data:message},
+    {type:'turn/end', data:{turn:1, reason:{kind:'error', error:{code:'UNKNOWN', message:'private-error-detail'}}}},
+  );
+  const failed = await snapshot('parent');
+  assert.equal(failed.status, 'planning-failed');
+  assert.equal(failed.request.state, 'failed');
+  assert.deepEqual(failed.nodes, []);
+  assert.doesNotMatch(JSON.stringify(failed), /private-error-detail/);
+
+  const old = createGraph({goal:'Read the index', nodes:[read]});
+  for (const [laneState, expected] of [['planned','planned'], ['reported','reported-complete']]) {
+    old.nodes[0].state = laneState;
+    writeGraph('parent', old);
+    const stored = readFileSync(graphPath('parent'));
+    const separate = await snapshot('parent');
+    assert.equal(separate.status, expected);
+    assert.equal(separate.goal, old.goal);
+    assert.equal(separate.request.state, 'failed');
+    assert.equal(separate.nodes[0].state, laneState);
+    assert.deepEqual(readFileSync(graphPath('parent')), stored);
+  }
 });
 
 test('the durable current preset overrides the initial draft preset in both live and cold sessions', async t => {
