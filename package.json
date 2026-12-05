@@ -1,6 +1,6 @@
 {
   "name": "@happyaspic-byte/oh-my-dsh",
-  "version": "0.1.0-alpha.6",
+  "version": "0.1.0-alpha.7",
   "description": "OMH-inspired task graphs and category routing for DeepSeek Harness",
   "private": true,
   "license": "MIT",
@@ -31,7 +31,7 @@
   "scripts": {
     "test": "node --test",
     "test:dsh": "bash scripts/test-web-presets.sh",
-    "check": "node --check lib/index.js && node --check lib/workflow.js && node --check lib/graph.js && node --check lib/store.js && node --check lib/config.js && node --check lib/lifecycle.js && node --check lib/verification.js && node --check lib/settings.js && node --check lib/commands.js && node --check lib/graph-view.js && node --check client/settings.js && node --check client/client.graph.js && node --check client/client.graph-layout.js",
+    "check": "node --check lib/index.js && node --check lib/workflow.js && node --check lib/graph.js && node --check lib/store.js && node --check lib/config.js && node --check lib/lifecycle.js && node --check lib/verification.js && node --check lib/settings.js && node --check lib/commands.js && node --check lib/dag-request.js && node --check lib/session-graph-status.js && node --check lib/graph-view.js && node --check client/settings.js && node --check client/client.graph.js && node --check client/client.graph-layout.js",
     "doctor": "node lib/doctor.js"
   }
 }

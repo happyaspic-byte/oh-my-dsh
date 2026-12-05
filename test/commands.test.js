@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
 import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -19,13 +20,20 @@ async function setup(t) {
   });
   const definitions = new Map();
   const messages = [];
-  const agent = {id:'parent', followup:message => messages.push(message)};
+  const events = [];
+  const agent = {
+    id:'parent', session:{get seq() {return events.length;}, eventAt:n => events[n]},
+    followup(message) {
+      events.push({type:'agent/inbox/spliced', data:{target:'next-turn',start:messages.length,inserted:[message]}});
+      messages.push(message);
+    },
+  };
   await apply({
     loader: {
       config:{bareModuleBaseUrl:import.meta.url},
       internal:{async import(id) {
         assert.equal(id, '@deepseek-ai/dsh-llm');
-        return {createUserMessage:message => message};
+        return {createUserMessage:message => ({...message, role:'user', id:randomUUID()})};
       }},
     },
     commands: {register:command => definitions.set(command.name, command)},
@@ -35,7 +43,7 @@ async function setup(t) {
   const invoke = (name, rawInput = '', options = {}) => definitions.get(name).handler({
     agent, rawInput, attachments:[], signal:new AbortController().signal, ...options,
   });
-  return {agent, messages, invoke};
+  return {agent, messages, invoke, events};
 }
 
 test('/dag-ulw queues one unmodified user task with attachment blocks in the parent only', async t => {
@@ -43,16 +51,20 @@ test('/dag-ulw queues one unmodified user task with attachment blocks in the par
   for (const preset of definitions()) {
     assert.equal(preset.plugins.some(row => row.id === 'omd-commands'), preset.id === 'oh-my-dsh');
   }
-  const file = {type:'file', filename:'fixture.exe'};
+  const file = {type:'file', filename:'fixture.txt'};
   const rawInput = '  첫 줄\n  둘째 줄';
   assert.equal(invoke('dag-ulw', rawInput, {attachments:[file]}).kind, 'success');
   assert.deepEqual(messages, [{
+    id:messages[0].id, role:'user',
     source:{kind:'user'}, content:[file, {type:'text',text:'/dag-ulw' + rawInput}],
   }]);
   assert.match(invoke('dag-ulw','  ',{attachments:[file]}).text, /\/dag-ulw <task>/);
   assert.throws(() => invoke('dag-ulw', rawInput, {signal:AbortSignal.abort()}), {name:'AbortError'});
   assert.equal(messages.length, 1);
   assert.equal(readGraph('parent'), null);
+  assert.match(invoke('dag-status').text, /queued/);
+  assert.equal(invoke('dag-ulw',' another job').kind, 'error');
+  assert.equal(messages.length, 1);
 });
 
 test('/dag-status reports the session’s graph and recovery state without queuing a turn or changing it', async t => {
@@ -67,6 +79,7 @@ test('/dag-status reports the session’s graph and recovery state without queui
   writeGraph(agent.id, graph);
   const path = graphPath(agent.id);
   const before = readFileSync(path);
+  assert.equal(invoke('dag-ulw',' replacement task').kind, 'error');
   const result = invoke('dag-status');
   assert.equal(result.kind, 'success');
   assert.match(result.text, /needs-reconciliation.*0\/1 lanes reported.*OMD Graph/);

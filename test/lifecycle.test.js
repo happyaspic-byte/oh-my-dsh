@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {acceptPlanningRequest} from '../lib/dag-request.js';
 import {claim, createGraph, retry} from '../lib/graph.js';
 import {installLifecycle, lookupNativeAttempt, reserveNativeNames} from '../lib/lifecycle.js';
 import {readGraph, writeGraph} from '../lib/store.js';
@@ -28,7 +29,7 @@ function setup(t, nodes, config) {
     },
   };
   installLifecycle(ctx, agent => agent.route);
-  writeGraph(parent.id, createGraph({goal: 'native', nodes}, config));
+  if (nodes) writeGraph(parent.id, createGraph({goal: 'native', nodes}, config));
   function assignments() {
     const result = reserveNativeNames(claim(readGraph(parent.id), {count: 8}, parent.route));
     writeGraph(parent.id, result.graph);
@@ -57,6 +58,77 @@ function setup(t, nodes, config) {
 }
 
 const read = id => ({id, task: 'Inspect ' + id, kind: 'read', category: 'explore'});
+
+function planningTurn(t, nodes) {
+  const {hooks, parent, plan} = setup(t, nodes);
+  const events = [];
+  parent.session = {
+    get seq() { return events.length; },
+    eventAt: offset => events[offset],
+  };
+  const append = (type, data) => events.push({seq: events.length, type, data});
+  const message = (id, text) => ({id, role: 'user', source: {kind: 'user'}, content: [{type: 'text', text}]});
+  const request = message('slash-message', '/dag-ulw Review the README');
+  function queue() {
+    assert.ok(acceptPlanningRequest(parent, request.id, 'Review the README'));
+    append('agent/inbox/spliced', {target: 'next-turn', start: 0, inserted: [request]});
+  }
+  function admit(turn) {
+    append('turn/start', {turn});
+    append('agent/inbox/spliced', {target: 'next-turn', start: 0, removedCount: 1, inserted: []});
+    append('step/start', {turn, step: 1});
+    append('user/message', request);
+  }
+  const execute = (name, args = {}) => hooks['tools/execute']({agent: parent, name, arguments: args}, () => 'admitted');
+  return {plan, append, message, queue, admit, execute};
+}
+
+test('only the admitted slash turn requires init, and a later human steer can use ordinary tools', t => {
+  const h = planningTurn(t);
+  h.append('turn/start', {turn: 1});
+  h.append('step/start', {turn: 1, step: 1});
+  h.append('user/message', h.message('earlier', 'Read the README'));
+  h.queue();
+  assert.equal(h.execute('read'), 'admitted');
+  h.append('step/end', {turn: 1, step: 1});
+  h.append('turn/end', {turn: 1, reason: {kind: 'completed'}});
+  h.admit(2);
+  for (const action of ['status', 'route', 'init']) assert.equal(h.execute('omd_graph', {action}), 'admitted');
+  for (const tool of ['ask_user_question', 'list_subagent_models']) assert.equal(h.execute(tool), 'admitted');
+  for (const name of ['read', 'omd_worker', 'omd_research']) assert.throws(() => h.execute(name), /waiting for a plan/);
+  assert.throws(() => h.execute('omd_graph', {action: 'claim'}), /waiting for a plan/);
+  h.append('step/end', {turn: 2, step: 1});
+  h.append('step/start', {turn: 2, step: 2});
+  h.append('user/message', {...h.message('notice', 'Background progress'), source: {kind: 'runtime-context'}});
+  assert.throws(() => h.execute('read'), /waiting for a plan/);
+  h.append('step/end', {turn: 2, step: 2});
+  h.append('step/start', {turn: 2, step: 3});
+  h.append('user/message', h.message('steer', 'Stop the review and read the license'));
+  assert.equal(h.execute('read'), 'admitted');
+});
+
+test('host Plan mode can inspect and request approval before the slash gate resumes on the approved step', t => {
+  const h = planningTurn(t);
+  h.queue();
+  h.plan.active = true;
+  h.admit(1);
+  assert.equal(h.execute('read'), 'admitted');
+  assert.equal(h.execute('exit_plan_mode'), 'admitted');
+  assert.throws(() => h.execute('omd_worker'), /plan mode is active/);
+  h.append('step/end', {turn: 1, step: 1});
+  h.plan.active = false;
+  h.append('step/start', {turn: 1, step: 2});
+  assert.throws(() => h.execute('read'), /waiting for a plan/);
+  assert.equal(h.execute('omd_graph', {action: 'init'}), 'admitted');
+});
+
+test('an unfinished graph can still be claimed or cancelled from a new slash turn', t => {
+  const h = planningTurn(t, [read('previous')]);
+  h.queue();
+  h.admit(1);
+  assert.equal(h.execute('omd_graph', {action: 'claim'}), 'admitted');
+  assert.equal(h.execute('omd_graph', {action: 'cancel'}), 'admitted');
+});
 
 test('plan mode blocks graph dispatch and direct workers but keeps native settlements and standalone research', async t => {
   const h = setup(t, [read('a'), read('b')]);

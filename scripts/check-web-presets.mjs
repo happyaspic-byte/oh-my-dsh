@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { runProfile } from '@deepseek-ai/dsh/profile-boot';
 import { loadLayeredEnv } from '@deepseek-ai/dsh-app-boot';
 import { checkNativePipeline } from './check-native-pipeline.mjs';
+import { checkNativeStartup } from './check-native-startup.mjs';
 import { checkModelSettings } from './check-model-settings.mjs';
 import { checkNativeVerification } from './check-native-verification.mjs';
 import { checkNativeCapacity, flashRoute, localRoute } from './check-native-capacity.mjs';
@@ -66,6 +67,7 @@ try {
   await checkNativeCapacity(ctx);
   await checkNativeVerification(ctx);
   await checkNativePipeline(ctx);
+  await checkNativeStartup(ctx);
 } catch (error) {
   exitCode = 1;
   console.error(error);

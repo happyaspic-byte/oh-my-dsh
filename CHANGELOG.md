@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-alpha.7
+
+- Record accepted `/dag-ulw` requests before handing them to the model. The graph tab and `/dag-status` show when a request is queued, awaiting a plan, or ended before a graph was created.
+- Check for a plan before the parent uses task tools on a new slash request. DSH Plan mode keeps its approval flow.
+- Exercise a skipped graph initialization, a failed turn, ordinary chat after failure, and a fresh request in the pinned DSH Web host.
+
 ## 0.1.0-alpha.6
 
 - Start a graph task from the parent session with `/dag-ulw <task>`. Use `/dag-status` to inspect progress without an additional model turn.

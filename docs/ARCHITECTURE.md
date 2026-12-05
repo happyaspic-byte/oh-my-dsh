@@ -8,7 +8,7 @@ A claim returns the native tool, a unique dispatchName and the task. The parent 
 
 OMD checks the parent session's committed Plan mode before mutating the graph or dispatching a Worker. The parent can still inspect status and routes or request standalone Research. While the graph has unfinished work, a parent message can steer a currently running assignment. Once that native run settles, a follow-up needs a new assignment.
 
-The parent preset owns two native commands. `/dag-ulw` submits the task and its admitted attachments as one ordinary user message. `/dag-status` reads that session’s graph without scheduling a turn. Each command uses DSH’s existing command catalog and session scope.
+The parent preset records an accepted `/dag-ulw` request before submitting its message and attachments to DSH. The request is correlated with the native user message and turn. Until a plan is persisted, the status view shows the observed queue or turn outcome with zero new nodes. An accepted request alone does not count as a dispatch. `/dag-status` reads the session’s request and graph without scheduling a turn.
 
 ## Execution records
 
