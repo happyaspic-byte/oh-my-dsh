@@ -1,0 +1,17 @@
+{
+  "maxParallel": 2,
+  "maxAttempts": 2,
+  "models": {
+    "qwen4": "YOUR_QWEN4_MODEL_ID",
+    "flash": "YOUR_DEEPSEEK_FLASH_MODEL_ID"
+  },
+  "routes": {
+    "explore":  [{"use": "qwen4"}],
+    "research": [{"use": "qwen4"}],
+    "forensics":[{"use": "qwen4"}],
+    "review":   [{"use": "qwen4"}],
+    "test":     [{"use": "qwen4"}],
+    "architect":[{"use": "flash"}],
+    "deep":     [{"use": "flash"}]
+  }
+}

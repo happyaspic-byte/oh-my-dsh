@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-alpha.4
+
+- Choose models for REA, coding and other categories in DSH Web settings. Changes apply to new graphs and preserve independent category settings.
+- Configure Qwen4 and Flash by editing two model IDs in the REA and coding example. Resolve their providers from the delegation routes allowed in the parent session.
+- Exercise model-setting persistence and delegated routes against the packed plugin in a fresh DSH Web profile.
+
 ## 0.1.0-alpha.3 (candidate)
 
 - Enforce graph, provider and optional per-model limits across inherited and explicit routes.

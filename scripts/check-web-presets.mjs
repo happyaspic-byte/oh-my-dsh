@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { runProfile } from '@deepseek-ai/dsh/profile-boot';
 import { loadLayeredEnv } from '@deepseek-ai/dsh-app-boot';
+import { checkModelSettings } from './check-model-settings.mjs';
 import { checkNativeVerification } from './check-native-verification.mjs';
 import { checkNativeCapacity, flashRoute, localRoute } from './check-native-capacity.mjs';
 import { checkNativeRead, readChildRoute } from './check-native-read.mjs';
@@ -16,7 +17,8 @@ await mkdir(configDir, { recursive: true });
 await writeFile(join(configDir, 'config.json'), JSON.stringify({
   maxParallel: 3,
   providerLimits: { [localRoute.provider]: 1 },
-  routes: { explore: [readChildRoute()], architect: [localRoute], synthesize: [flashRoute] },
+  models: { qwen: localRoute.model },
+  routes: { explore: [readChildRoute()] },
 }), { flag: 'wx' });
 const selectionPatch = join(process.env.DSH_HOME, 'test-model-selection.patch.yml');
 await writeFile(selectionPatch, JSON.stringify([{
@@ -59,6 +61,7 @@ try {
   }
   console.error(`DSH Web: ${expected.join(', ')} active, four parent tools visible, default standard.`);
   await checkNativeRead(ctx);
+  await checkModelSettings(ctx);
   await checkNativeCapacity(ctx);
   await checkNativeVerification(ctx);
 } catch (error) {

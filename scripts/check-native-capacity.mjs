@@ -57,12 +57,14 @@ export async function checkNativeCapacity(ctx) {
   const barrier = Promise.withResolvers();
   const active = new Map();
   const changes = [];
+  const startedRoutes = [];
   const claims = [];
   const disposers = [localRoute, flashRoute].map(route => ctx.llm.registerAdapter([route.provider],
     new CapacityFixture(route, parentId, barrier.promise)));
   disposers.push(ctx.on('subagent/start', event => {
     if (event.parentSessionId !== parentId) return;
     const child = ctx.agents.get(event.id);
+    startedRoutes.push({provider: child.options.provider, model: child.options.model});
     active.set(event.id, child.options.provider);
     changes.push([...active.values()].sort());
     if (active.size === 2) barrier.resolve();
@@ -85,6 +87,7 @@ export async function checkNativeCapacity(ctx) {
     assert.deepEqual(claims.map(result => result.claimed.map(lane => lane.id)), [['inherit', 'independent'], ['explicit']]);
     assert.ok(claims[0].blockedForRoute.some(lane => lane.id === 'explicit'));
     assert.deepEqual(changes, [[localRoute.provider], [flashRoute.provider, localRoute.provider].sort(), [localRoute.provider]]);
+    assert.deepEqual(startedRoutes, [localRoute, flashRoute, localRoute]);
     assert.equal(active.size, 0);
     console.error('DSH Web: inherited and explicit local routes shared one slot while the independent route ran concurrently.');
   } finally {

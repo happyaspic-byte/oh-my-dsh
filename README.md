@@ -1,6 +1,6 @@
 # Oh My DSH (OMD)
 
-**0.1.0-alpha.3 개발 후보 · DSH 0.2.2-rc.5**
+**0.1.0-alpha.4 · DSH 0.2.2-rc.5**
 
 Oh My Hermes의 작업 카테고리·DAG·증거 기반 상태 관리에서 영감을 받은 DeepSeek Harness 네이티브 오케스트레이션 플러그인입니다. 기존 DSH 설정, 모델 공급자, 기본 프리셋을 변경하지 않고 독립된 프리셋을 등록하는 것을 목표로 합니다.
 
@@ -19,27 +19,20 @@ Oh My Hermes의 작업 카테고리·DAG·증거 기반 상태 관리에서 영�
 
 ## 설치 (CLI Web 프로필, 테스트 환경)
 
-Node.js **24.9.0 이상**과 DeepSeek Harness **0.2.2-rc.5**가 필요합니다. 소스를 내려받은 뒤 아래 명령으로 패키지를 만드세요.
+Node.js **24.9.0 이상**과 DSH **0.2.2-rc.5**를 사용합니다. 기존 Web 작업을 마치고 터미널에서 `Ctrl+C`로 DSH Web을 종료하세요. 이미 저장소를 받은 경우 해당 폴더에서 업데이트하고 설치합니다.
 
 ```bash
-cd oh-my-dsh
-npm run check
-npm test
-npm run doctor
-npm pack
-```
-
-기존 DSH 작업을 마친 뒤 패키지 파일을 설치합니다. 설치 전 `~/.dsh/profiles/web` 설정을 백업하세요. 먼저 별도 테스트 프로필을 준비할 수 있으면 그쪽을 사용하세요.
-
-```bash
-dsh --version
-dsh plugin --profile web add "$PWD/happyaspic-byte-oh-my-dsh-0.1.0-alpha.3.tgz"
-dsh plugin --profile web list
-# 기존 DSH 프로세스를 정상 종료한 뒤 재실행
+cd ~/Downloads/oh-my-dsh &&
+git switch main &&
+git pull --ff-only origin main &&
+omd_tgz=$(npm pack --silent) &&
+dsh plugin --profile web add "$PWD/$omd_tgz" &&
 dsh web
 ```
 
-Settings → Agent presets → **Oh My DSH (Alpha)** 를 신규 세션에서 선택합니다. `OMD · Research lane`과 `OMD · Worker lane`은 위임용 프리셋입니다. 자동으로 기본 모드를 변경하지 않습니다. 초기 테스트는 기존 프로젝트의 복사본에서 수행하세요.
+새로 열린 Web에서 **New Session**을 누르고 입력창 위의 프리셋 메뉴에서 **Oh My DSH (Alpha)**를 선택하세요. 기존 OPS 세션은 OPS 프리셋으로 계속 동작합니다. `OMD · Research lane`과 `OMD · Worker lane`은 부모가 위임할 때 쓰는 프리셋입니다.
+
+메뉴에 OMD가 없으면 **Settings → Agent presets**에서 등록 여부와 오류를 확인하세요. 터미널에서 `dsh --profile web --dump-config | grep -F omd-native-presets`를 실행하면 이 CLI 프로필에 번들이 포함됐는지 확인할 수 있습니다. Web은 방금 시작한 터미널에 표시된 주소로 접속하세요.
 
 ```text
 OMD의 dag-ulw 방식으로 작업해. 현재 폴더를 읽기 전용으로 탐색하고, 독립된 리뷰 작업을 계획해. omd_graph로 상태를 관리하고 파일은 수정하지 마. 실제 실행 결과와 미확인 항목을 분리해.
@@ -49,16 +42,21 @@ Trajectory/Fleet에서 `omd_graph`, `omd_research`, `omd_worker` 도구와 실�
 
 ## 모델 설정
 
-기본값은 모든 카테고리가 메인 세션 모델을 상속하고 최대 병렬 작업 2개, 최대 시도 2회입니다. `DSH_HOME`이 지정되면 해당 경로, 아니면 `~/.dsh` 아래 `oh-my-dsh/config.json`을 사용합니다.
+1. **Plugins → Official → Subagent → Model selection**에서 사용할 모델 두 개를 허용하고 **Save**를 누르세요. 같은 이름이 여러 공급자에 있으면 실제 사용할 provider/model 쌍을 선택합니다.
+2. **Settings → Oh My DSH**에서 분석용 모델로 Qwen4, 코딩용 모델로 DeepSeek 4.1 Flash를 고릅니다. 필요한 작업만 개별 변경한 뒤 **Save**를 누르세요. **Plugins → Installed**의 OMD 상세 화면에서도 같은 설정을 편집할 수 있습니다.
+3. 새 OMD 세션에서 그래프를 시작하세요. 메인 세션 모델은 DSH의 모델 선택기에서 따로 고릅니다. 기본 동시 실행은 그래프당 2개이며, 작업 시도 한도는 2회입니다.
 
-```bash
-mkdir -p "${DSH_HOME:-$HOME/.dsh}/oh-my-dsh"
-cp -n examples/config.json "${DSH_HOME:-$HOME/.dsh}/oh-my-dsh/config.json"
-```
+| 작업 | 추천 배정 |
+|---|---|
+| 코드 탐색(`explore`), 자료 조사(`research`), REA 분석(`forensics`), 리뷰(`review`), 테스트(`test`) | Qwen4 |
+| 설계(`architect`), 코드 수정(`deep`) | DeepSeek 4.1 Flash |
+| 그 밖의 작업 | 부모 세션 모델 상속 |
 
-`examples/config-two-providers.json`을 참고하여 DSH에 실제 등록된 provider/model ID와 지원되는 effort를 입력하세요. API 키는 이 파일에 넣지 마세요. 로컬 모델 provider는 `providerLimits`에서 1로 제한하는 것을 권장합니다. 새 그래프 생성 시 모델 체인/예산을 스냅샷합니다. 그래프는 모델을 직접 호출하지 않으며, native subagent의 모델 선택 및 허용 정책이 최종 권한을 갖습니다. Provider 오류로 보고된 노드는 명시적 `retry`에서 다음 후보를 선택합니다. 사용자가 설정하지 않은 모델로 자동 변경하지 않습니다.
+파일로 관리할 때는 [REA·코딩 예제](examples/config-rea-coding.json)의 **`YOUR_QWEN4_MODEL_ID`와 `YOUR_DEEPSEEK_FLASH_MODEL_ID` 두 곳**만 실제 ID로 바꾸세요. 경로는 기본 `~/.dsh/oh-my-dsh/config.json`, `DSH_HOME`을 지정한 경우 `$DSH_HOME/oh-my-dsh/config.json`입니다. 설정 화면도 같은 파일을 쓰므로 이미 화면에서 저장했다면 그대로 사용할 수 있습니다.
 
-Qwen4와 DeepSeek 4.1 Flash를 이미 DSH에서 쓰고 있다면 설정 파일 없이도 현재 세션에서 선택한 모델을 상속합니다. 작업별로 나누고 싶을 때만 메인 프리셋의 `list_subagent_models`에서 허용된 provider/model ID를 확인해 예제에 넣으세요. 같은 게이트웨이를 쓰면 [공유 공급자 설정 예제](examples/config-shared-gateway.json)의 세 ID를 실제 등록값으로 바꾸세요. 예제는 전체 2개, 공급자 2개, Qwen4 1개로 설정합니다. 부모에서 상속한 Qwen4가 실행 중이면 명시적으로 지정한 두 번째 Qwen4는 기다리고, 여유가 있는 Flash 작업은 시작할 수 있습니다. 이 한도는 그래프 하나에 적용됩니다.
+별칭으로 지정한 모델 ID는 새 그래프를 시작할 때 해당 세션에 허용된 provider/model 목록에서 찾습니다. 두 공급자가 같은 ID를 허용한 경우에는 OMD 설정 화면에서 원하는 provider/model을 직접 지정하세요. 기존 그래프는 생성 시점의 설정을 사용합니다. 모델 변경 권한을 켜기 전에 시작한 세션은 새로 여세요.
+
+[공급자가 다른 설정](examples/config-two-providers.json) · [공유 게이트웨이에서 모델별 실행 한도를 두는 설정](examples/config-shared-gateway.json)
 
 ## 현재 범위와 보안
 

@@ -1,6 +1,6 @@
 {
   "name": "@happyaspic-byte/oh-my-dsh",
-  "version": "0.1.0-alpha.3",
+  "version": "0.1.0-alpha.4",
   "description": "OMH-inspired task graphs and category routing for DeepSeek Harness",
   "private": true,
   "license": "MIT",
@@ -8,17 +8,29 @@
   "main": "./lib/index.js",
   "exports": {
     ".": "./lib/index.js",
+    "./client": "./client/settings.js",
     "./workflow": "./lib/workflow.js",
     "./package.json": "./package.json"
   },
-  "files": ["lib", "examples", "docs", "cordis.patch.yml", "README.md", "LICENSE", "NOTICE.md", "CHANGELOG.md"],
+  "files": ["lib", "client", "examples", "docs", "cordis.patch.yml", "README.md", "LICENSE", "NOTICE.md", "CHANGELOG.md"],
   "engines": {"node": ">=24.9.0", "dsh": "0.2.2-rc.5"},
-  "dsh": {"bundle": {"patch": "./cordis.patch.yml"}},
+  "dsh": {
+    "bundle": {"patch": "./cordis.patch.yml"},
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-api-remotes"
+      ]
+    }
+  },
   "repository": {"type": "git", "url": "git+https://github.com/happyaspic-byte/oh-my-dsh.git"},
   "scripts": {
     "test": "node --test",
     "test:dsh": "bash scripts/test-web-presets.sh",
-    "check": "node --check lib/index.js && node --check lib/workflow.js && node --check lib/graph.js && node --check lib/store.js && node --check lib/config.js && node --check lib/lifecycle.js && node --check lib/verification.js",
+    "check": "node --check lib/index.js && node --check lib/workflow.js && node --check lib/graph.js && node --check lib/store.js && node --check lib/config.js && node --check lib/lifecycle.js && node --check lib/verification.js && node --check lib/settings.js && node --check client/settings.js",
     "doctor": "node lib/doctor.js"
   }
 }
