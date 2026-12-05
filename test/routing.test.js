@@ -75,3 +75,27 @@ test('model limits validate provider and model keys and bounded integers', () =>
   const limits = JSON.parse('{"constructor":{"__proto__":1},"proxy":{"org/model:v1":3}}');
   assert.deepEqual(validateConfig({modelLimits: limits}).modelLimits, limits);
 });
+
+test('a prototype-named provider and model obey the same limits as any configured identifiers', () => {
+  const route = {provider: 'constructor', model: '__proto__'};
+  const graph = createGraph(plan('research', 'deep', 'quick'), {
+    maxParallel: 3, modelLimits: JSON.parse('{"constructor":{"__proto__":1}}'),
+    routes: {deep: [route], quick: [{provider: 'constructor', model: 'toString'}]},
+  });
+  assert.deepEqual(ids(claim(graph, {count: 3}, route)), ['n0', 'n2']);
+});
+
+test('the legacy @inherit limit still covers the literal provider with that name', () => {
+  const graph = createGraph(plan('research', 'deep'), {
+    providerLimits: {'@inherit': 1}, routes: {deep: [{provider: '@inherit', model: 'm'}]},
+  });
+  assert.deepEqual(ids(claim(graph, {count: 2}, qwen)), ['n0']);
+});
+
+test('a different parent selection on the next claim cannot move an already running reservation', () => {
+  const graph = createGraph(plan('research', 'deep', 'research'), {
+    maxParallel: 3, modelLimits: {gateway: {Qwen4: 1, [flash.model]: 1}}, routes,
+  });
+  const first = claim(graph, {}, qwen);
+  assert.deepEqual(ids(claim(first.graph, {count: 2}, flash)), ['n2']);
+});
