@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createGraph,claim,attach,report,retry,cancel,status,normalizeScope,overlap} from '../lib/graph.js';
+import {createGraph,claim,attach,report,retry,cancel,status,normalizeScope,overlap,refreshReservation} from '../lib/graph.js';
 import {validateConfig,routesFor} from '../lib/config.js';
 const read=(id,deps=[])=>({id,task:`inspect ${id}`,kind:'read',category:'explore',deps});
 const write=(id,scope,deps=[])=>({id,task:`implement ${id}`,kind:'write',category:'deep',writeScopes:[scope],deps});
@@ -27,3 +27,16 @@ test('cancel does not release a running lane',()=>{let g=claim(createGraph(plan(
 test('failed prerequisite blocks dependents',()=>{let g=claim(createGraph(plan(read('a'),read('b',['a'])))).graph;g=report(g,{id:'a',outcome:'failed',failureKind:'task',settled:true,evidence:'failed'});assert.deepEqual(claim(g,{count:2}).claimed,[]);assert.equal(status(g).nodes[1].state,'blocked');});
 test('reported completion is explicitly not verified',()=>{let g=claim(createGraph(plan(write('a','src'),verify('v',['a'])))).graph;g=finish(g,'a');g=claim(g).graph;g=finish(g,'v');let s=status(g);assert.equal(s.status,'reported-complete');assert.equal(s.verified,false);});
 test('operations preserve prior graph snapshots',()=>{let g=createGraph(plan(read('a')));let c=claim(g);assert.equal(g.nodes[0].state,'planned');assert.equal(c.graph.nodes[0].state,'running');});
+
+test('a descendant cannot bypass a verification prerequisite whose evidence is missing', () => {
+  const gate = {...verify('v', []), verify:{command:'node run-test.js'}};
+  const graph = createGraph(plan(gate, read('middle',['v']), read('last',['middle'])));
+  // An existing persisted dependency chain may predate a worktree change.
+  graph.nodes[0].state = 'reported';
+  graph.nodes[1].state = 'reported';
+  assert.equal(status(graph).nodes[2].state, 'blocked');
+  assert.deepEqual(claim(graph).claimed, []);
+  assert.equal(retry(graph, {id:'v'}).nodes[0].state,'planned');
+  graph.nodes[2].state = 'running';
+  assert.throws(() => refreshReservation(graph,'last'), {code:'OMD_DEFERRED'});
+});

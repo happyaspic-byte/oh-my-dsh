@@ -1,13 +1,35 @@
 import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { runProfile } from '@deepseek-ai/dsh/profile-boot';
 import { loadLayeredEnv } from '@deepseek-ai/dsh-app-boot';
+import { checkModelSettings } from './check-model-settings.mjs';
+import { checkNativeVerification } from './check-native-verification.mjs';
+import { checkNativeCapacity, flashRoute, localRoute } from './check-native-capacity.mjs';
+import { checkNativeRead, readChildRoute } from './check-native-read.mjs';
 
 const expected = ['oh-my-dsh', 'omd-research', 'omd-worker'];
+// These overlays belong only to the disposable profile boot. A real child
+// provider can be supplied by the host's environment or an explicit overlay.
+const configDir = join(process.env.DSH_HOME, 'oh-my-dsh');
+await mkdir(configDir, { recursive: true });
+await writeFile(join(configDir, 'config.json'), JSON.stringify({
+  maxParallel: 3,
+  providerLimits: { [localRoute.provider]: 1 },
+  models: { qwen: localRoute.model },
+  routes: { explore: [readChildRoute()] },
+}), { flag: 'wx' });
+const selectionPatch = join(process.env.DSH_HOME, 'test-model-selection.patch.yml');
+await writeFile(selectionPatch, JSON.stringify([{
+  id: 'subagent-model-selection-settings',
+  config: { enabled: true, allowedModels: [readChildRoute(), localRoute, flashRoute] },
+}]), { flag: 'wx' });
+const patchFiles = [process.env.OMD_E2E_PROVIDER_PATCH, selectionPatch].filter(Boolean);
 const { ctx, shutdown } = await runProfile({
   environment: loadLayeredEnv('dsh'),
   profile: 'web',
-  patchFiles: [],
+  patchFiles,
   args: ['--no-open', '--host', '127.0.0.1', '--port', '0'],
 });
 
@@ -38,6 +60,10 @@ try {
     await scope[Symbol.asyncDispose]();
   }
   console.error(`DSH Web: ${expected.join(', ')} active, four parent tools visible, default standard.`);
+  await checkNativeRead(ctx);
+  await checkModelSettings(ctx);
+  await checkNativeCapacity(ctx);
+  await checkNativeVerification(ctx);
 } catch (error) {
   exitCode = 1;
   console.error(error);

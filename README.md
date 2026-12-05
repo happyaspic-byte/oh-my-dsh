@@ -1,10 +1,10 @@
 # Oh My DSH (OMD)
 
-**0.1.0-alpha.2 · 실험용 / experimental**
+**0.1.0-alpha.4 · DSH 0.2.2-rc.5**
 
 Oh My Hermes의 작업 카테고리·DAG·증거 기반 상태 관리에서 영감을 받은 DeepSeek Harness 네이티브 오케스트레이션 플러그인입니다. 기존 DSH 설정, 모델 공급자, 기본 프리셋을 변경하지 않고 독립된 프리셋을 등록하는 것을 목표로 합니다.
 
-> **검증 범위** · CI는 패키지를 DSH 0.2.2-rc.5의 새 Web 프로필에 설치하고 세 프리셋의 활성 상태를 확인합니다. 실제 모델에 읽기 작업을 위임해 결과를 받는 과정은 [후속 검증 항목](docs/ARCHITECTURE.md#acceptance-checklist)입니다.
+> 테스트는 격리된 DSH Web 프로필에서 Research가 파일의 임의 값을 읽고 부모에게 반환하는 과정과 Worker가 실행한 검증 명령의 결과를 확인합니다. Qwen4·DeepSeek 4.1 Flash 실모델 성능과 NanmiCoder AgentTeams 대비 결과는 아직 미측정입니다.
 
 ## 구성
 
@@ -19,27 +19,20 @@ Oh My Hermes의 작업 카테고리·DAG·증거 기반 상태 관리에서 영�
 
 ## 설치 (CLI Web 프로필, 테스트 환경)
 
-Node.js **24.9.0 이상**과 DeepSeek Harness **0.2.2-rc.5**가 필요합니다. 소스를 내려받은 뒤 아래 명령으로 패키지를 만드세요.
+Node.js **24.9.0 이상**과 DSH **0.2.2-rc.5**를 사용합니다. 기존 Web 작업을 마치고 터미널에서 `Ctrl+C`로 DSH Web을 종료하세요. 이미 저장소를 받은 경우 해당 폴더에서 업데이트하고 설치합니다.
 
 ```bash
-cd oh-my-dsh
-npm run check
-npm test
-npm run doctor
-npm pack
-```
-
-기존 DSH 작업을 마친 뒤 패키지 파일을 설치합니다. 설치 전 `~/.dsh/profiles/web` 설정을 백업하세요. 먼저 별도 테스트 프로필을 준비할 수 있으면 그쪽을 사용하세요.
-
-```bash
-dsh --version
-dsh plugin --profile web add "$PWD/happyaspic-byte-oh-my-dsh-0.1.0-alpha.2.tgz"
-dsh plugin --profile web list
-# 기존 DSH 프로세스를 정상 종료한 뒤 재실행
+cd ~/Downloads/oh-my-dsh &&
+git switch main &&
+git pull --ff-only origin main &&
+omd_tgz=$(npm pack --silent) &&
+dsh plugin --profile web add "$PWD/$omd_tgz" &&
 dsh web
 ```
 
-Settings → Agent presets → **Oh My DSH (Alpha)** 를 신규 세션에서 선택합니다. `OMD · Research lane`과 `OMD · Worker lane`은 위임용 프리셋입니다. 자동으로 기본 모드를 변경하지 않습니다. 초기 테스트는 기존 프로젝트의 복사본에서 수행하세요.
+새로 열린 Web에서 **New Session**을 누르고 입력창 위의 프리셋 메뉴에서 **Oh My DSH (Alpha)**를 선택하세요. 기존 OPS 세션은 OPS 프리셋으로 계속 동작합니다. `OMD · Research lane`과 `OMD · Worker lane`은 부모가 위임할 때 쓰는 프리셋입니다.
+
+메뉴에 OMD가 없으면 **Settings → Agent presets**에서 등록 여부와 오류를 확인하세요. 터미널에서 `dsh --profile web --dump-config | grep -F omd-native-presets`를 실행하면 이 CLI 프로필에 번들이 포함됐는지 확인할 수 있습니다. Web은 방금 시작한 터미널에 표시된 주소로 접속하세요.
 
 ```text
 OMD의 dag-ulw 방식으로 작업해. 현재 폴더를 읽기 전용으로 탐색하고, 독립된 리뷰 작업을 계획해. omd_graph로 상태를 관리하고 파일은 수정하지 마. 실제 실행 결과와 미확인 항목을 분리해.
@@ -49,24 +42,30 @@ Trajectory/Fleet에서 `omd_graph`, `omd_research`, `omd_worker` 도구와 실�
 
 ## 모델 설정
 
-기본값은 모든 카테고리가 메인 세션 모델을 상속하고 최대 병렬 작업 2개, 최대 시도 2회입니다. `DSH_HOME`이 지정되면 해당 경로, 아니면 `~/.dsh` 아래 `oh-my-dsh/config.json`을 사용합니다.
+1. **Plugins → Official → Subagent → Model selection**에서 사용할 모델 두 개를 허용하고 **Save**를 누르세요. 같은 이름이 여러 공급자에 있으면 실제 사용할 provider/model 쌍을 선택합니다.
+2. **Settings → Oh My DSH**에서 분석용 모델로 Qwen4, 코딩용 모델로 DeepSeek 4.1 Flash를 고릅니다. 필요한 작업만 개별 변경한 뒤 **Save**를 누르세요. **Plugins → Installed**의 OMD 상세 화면에서도 같은 설정을 편집할 수 있습니다.
+3. 새 OMD 세션에서 그래프를 시작하세요. 메인 세션 모델은 DSH의 모델 선택기에서 따로 고릅니다. 기본 동시 실행은 그래프당 2개이며, 작업 시도 한도는 2회입니다.
 
-```bash
-mkdir -p "${DSH_HOME:-$HOME/.dsh}/oh-my-dsh"
-cp -n examples/config.json "${DSH_HOME:-$HOME/.dsh}/oh-my-dsh/config.json"
-```
+| 작업 | 추천 배정 |
+|---|---|
+| 코드 탐색(`explore`), 자료 조사(`research`), REA 분석(`forensics`), 리뷰(`review`), 테스트(`test`) | Qwen4 |
+| 설계(`architect`), 코드 수정(`deep`) | DeepSeek 4.1 Flash |
+| 그 밖의 작업 | 부모 세션 모델 상속 |
 
-`examples/config-two-providers.json`을 참고하여 DSH에 실제 등록된 provider/model ID와 지원되는 effort를 입력하세요. API 키는 이 파일에 넣지 마세요. 로컬 모델 provider는 `providerLimits`에서 1로 제한하는 것을 권장합니다. 새 그래프 생성 시 모델 체인/예산을 스냅샷합니다. 그래프는 모델을 직접 호출하지 않으며, native subagent의 모델 선택 및 허용 정책이 최종 권한을 갖습니다. Provider 오류로 보고된 노드는 명시적 `retry`에서 다음 후보를 선택합니다. 사용자가 설정하지 않은 모델로 자동 변경하지 않습니다.
+파일로 관리할 때는 [REA·코딩 예제](examples/config-rea-coding.json)의 **`YOUR_QWEN4_MODEL_ID`와 `YOUR_DEEPSEEK_FLASH_MODEL_ID` 두 곳**만 실제 ID로 바꾸세요. 경로는 기본 `~/.dsh/oh-my-dsh/config.json`, `DSH_HOME`을 지정한 경우 `$DSH_HOME/oh-my-dsh/config.json`입니다. 설정 화면도 같은 파일을 쓰므로 이미 화면에서 저장했다면 그대로 사용할 수 있습니다.
 
-Qwen4와 DeepSeek 4.1 Flash를 이미 DSH에서 쓰고 있다면 설정 파일 없이도 현재 세션에서 선택한 모델을 상속합니다. 작업별로 나누고 싶을 때만 메인 프리셋의 `list_subagent_models`에서 허용된 provider/model ID를 확인해 예제에 넣으세요. 두 모델이 같은 공급자에 등록돼 있으면 같은 provider ID를 씁니다.
+별칭으로 지정한 모델 ID는 새 그래프를 시작할 때 해당 세션에 허용된 provider/model 목록에서 찾습니다. 두 공급자가 같은 ID를 허용한 경우에는 OMD 설정 화면에서 원하는 provider/model을 직접 지정하세요. 기존 그래프는 생성 시점의 설정을 사용합니다. 모델 변경 권한을 켜기 전에 시작한 세션은 새로 여세요.
+
+[공급자가 다른 설정](examples/config-two-providers.json) · [공유 게이트웨이에서 모델별 실행 한도를 두는 설정](examples/config-shared-gateway.json)
 
 ## 현재 범위와 보안
 
 - 작업 그래프의 write scope는 **스케줄러 선언 범위**이지 파일 접근 제어가 아닙니다. macOS 대소문자 차이를 보수적으로 처리하지만 symlink/외부 경로/선언 위반까지 차단하지 못합니다. 실제 DSH sandbox와 사용자 승인이 권한을 결정합니다.
 - 전역 MCP는 child preset에도 노출될 수 있습니다. Research의 읽기 지향 프롬프트와 일부 네이티브 도구 제한은 보안 샌드박스가 아닙니다. 민감한 시스템의 실제 작업에는 workspace-write/read-only 권한, 격리된 테스트 환경을 사용하세요.
-- `reported`는 에이전트가 native settlement를 확인했다고 **보고한** 상태입니다. 이 alpha는 DSH 실행 이벤트를 독립 검증하지 않습니다. `verified`를 주장하지 않으며 실제 테스트 결과를 별도로 확인해야 합니다. `claim`/`attach`/`report`는 메인 에이전트가 native 도구와 함께 호출합니다. 스케줄러가 자체적으로 모델/쉘을 실행하거나 프로세스를 종료하지 않습니다.
-- 세션별 파일을 보존합니다. 호스트 재시작 후 상태를 읽을 수 있지만 native child 자동 복구/재연결은 구현되지 않았습니다. running 노드의 실제 자식 종료를 확인하고 정리하세요. 같은 프로필/세션에 여러 호스트를 동시에 실행하지 마세요. 로컬 그래프에는 작업 설명과 증거가 저장되므로 비밀값을 기록하지 마세요.
-- DSH Ops, Billion Context, Mnemon 및 REA와의 연동을 자동으로 가정하지 않습니다. 기존 플러그인을 수정하지 않으며 실제 공존/성능 테스트가 필요합니다. Council, GUI 설정, 자동 작업 분류기, 강제 write-scope 격리, 실제 native evidence 수집, 자동 child dispatch는 후속 단계입니다.
+- 새 그래프에서 `claim`은 배정한 작업마다 `dispatchName`을 반환합니다. 부모가 이 이름으로 위임하면 OMD가 DSH의 시작·종료 이벤트에서 자식 세션과 실행 ID를 기록합니다. 정상 종료 결과는 `reported`입니다. alpha.2에서 배정한 작업은 기존 `attach`·`report` 방식으로 마무리할 수 있습니다.
+- 테스트로 합격을 판정할 작업에는 `"kind":"verify","verify":{"command":"npm test","cwd":"."}`를 계획에 넣으세요. 모든 작업이 끝나고 모든 검증 명령의 실제 종료 코드가 0이며 검사한 Git 작업 트리가 현재와 일치할 때 `status.verified`가 참이 됩니다. 자식이 성공이라고 답해도 명령이 실패하면 검증 실패로 기록합니다. 검증 뒤 코드가 바뀌면 다시 검증해야 합니다. [작업 그래프 예제](examples/graph.json)
+- 세션별 기록에는 작업 설명과 결과가 저장됩니다. 같은 프로필과 세션은 한 DSH 호스트에서 실행하세요. 재시작 후 일치하는 실행을 확인할 수 없는 예약은 보존됩니다.
+- NanmiCoder AgentTeams와 비교할 때는 [18회 비교 실험 안내](benchmarks/README.md)의 같은 입력·외부 판정 기준을 사용합니다.
 
 ## 제거 / rollback
 
@@ -83,6 +82,6 @@ dsh plugin --profile web remove @happyaspic-byte/oh-my-dsh
 
 `npm test` (외부 패키지 없이 Node 내장 test runner), `npm run check`, `npm run doctor`, `npm pack --dry-run`. [설계/검증 계획](docs/ARCHITECTURE.md) · [OMH와 DSH Slim 참고 출처](NOTICE.md) · [MIT](LICENSE).
 
-`npm run test:dsh`는 Bash, npm, pnpm이 있는 환경에서 실행합니다. 임시 디렉터리에 대상 DSH와 패키지를 설치한 뒤 Web 프로필을 기동해 세 프리셋과 메인 프리셋의 도구 4개를 검사합니다. 모델 API 키는 필요하지 않습니다.
+`npm run test:dsh`는 Bash, npm, pnpm이 있는 환경에서 실행합니다. 임시 디렉터리에 대상 DSH와 패키지를 설치한 뒤 Web 프로필을 기동해 프리셋·도구 등록, 읽기 위임과 검증을 검사합니다. 기본 테스트는 로컬 테스트용 모델 응답을 사용합니다.
 
 Independent, unofficial alpha; inspired by Oh My Hermes and Oh My DSH Slim. It offers a native DSH preset and a deterministic DAG ledger; execution remains with DSH's existing subagent tools and policies. No API keys, user data, or upstream runtime are included.
