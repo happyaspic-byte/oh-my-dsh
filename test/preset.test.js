@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {definitions,apply as registerPresets} from '../lib/index.js';
 const walk=rows=>rows.flatMap(r=>[r,...(r.group?walk(r.config):[])]);
 test('exact target manifest and profile-local bundle',()=>{const p=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));assert.equal(p.engines.dsh,'0.2.2-rc.5');assert.equal(p.private,true);assert.equal(p.dsh.bundle.patch,'./cordis.patch.yml');});
@@ -13,4 +16,28 @@ test('both delegation tools can select a model and share one discovery tool', ()
   const discovery = delegates.filter(row => row.config.modelDiscovery === true);
   assert.deepEqual(discovery.map(row => row.config.toolName), ['omd_research']);
 });
-test('missing host registry fails loudly',()=>assert.throws(()=>registerPresets({}),/registry unavailable/));
+test('missing host registry fails loudly',async()=>assert.rejects(async()=>registerPresets({}),/registry unavailable/));
+
+test('startup reports registration errors and releases presets mounted before the failure', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'omd-preset-start-'));
+  t.after(() => rmSync(root, {recursive:true, force:true}));
+  for (const row of definitions().flatMap(def => walk(def.plugins))) {
+    if (!row.name.startsWith('@deepseek-ai/')) continue;
+    const dir = join(root, 'node_modules', row.name);
+    mkdirSync(dir, {recursive:true});
+    writeFileSync(join(dir, 'index.js'), '');
+  }
+
+  const released = [];
+  const ctx = {
+    loader:{config:{bareModuleBaseUrl:pathToFileURL(join(root, 'host.js')).href}},
+    inject() {},
+    effect(setup) { return setup(); },
+    agentPresets:{async register(definition) {
+      if (definition.id === 'omd-worker') throw new Error('Duplicate agent preset: omd-worker');
+      return () => released.push(definition.id);
+    }},
+  };
+  await assert.rejects(async () => registerPresets(ctx), /Duplicate agent preset: omd-worker/);
+  assert.deepEqual(released, ['omd-research', 'oh-my-dsh']);
+});

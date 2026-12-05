@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createVerificationObserver, normalizeVerification, verificationStatus, workspaceRevision } from '../lib/verification.js';
@@ -27,7 +27,7 @@ function fixture(root, contract = { command: 'npm test', cwd: '.' }) {
     lookup: caller => caller === agent ? binding : null,
     record: (_binding, evidence) => { node.verificationEvidence = evidence; },
   });
-  const exec = { callId: 'host-call', name: 'bash', agent, arguments: { command: 'npm test' } };
+  const exec = { callId: 'host-call', name: 'bash', agent, arguments: { command: contract.command } };
   const value = { kind: 'foreground', exitCode: 0, timedOut: false, signal: null, aborted: false, cwd: root };
   function observe(result, call = exec, during) {
     const returned = observer.execute(call, () => { during?.(); return result; });
@@ -158,4 +158,63 @@ test('symlinks must resolve to a file covered by the worktree snapshot', t => {
   rmSync(link);
   symlinkSync(process.execPath, link);
   assert.equal(workspaceRevision(root), null);
+});
+
+test('removing owner execute permission invalidates a previously passing script', {
+  skip: process.platform === 'win32',
+}, t => {
+  const { root } = repository(t);
+  const script = join(root, 'check');
+  writeFileSync(script, '#!/bin/sh\nexit 0\n');
+  chmodSync(script, 0o755);
+  const command = './check';
+  const run = () => spawnSync('sh', ['-c', command], { cwd: root }).status;
+  const { node, value, observe } = fixture(root, { command, cwd: '.' });
+  assert.equal(observe({ isError: false, value: { ...value, exitCode: run() } }).passed, true);
+  node.state = 'reported';
+  assert.equal(verificationStatus(node, root).verified, true);
+
+  chmodSync(script, 0o655);
+  if (process.getuid() !== 0) assert.notEqual(run(), 0);
+  assert.equal(verificationStatus(node, root).verified, false);
+});
+
+test('a check inside an ignored directory or a separate checkout needs its own tracked workspace', t => {
+  const { root, git } = repository(t);
+  const directory = join(root, 'ignored');
+  mkdirSync(directory);
+  writeFileSync(join(directory, 'check.js'), 'process.exitCode = 0;\n');
+  const command = 'node check.js';
+  const run = () => spawnSync(process.execPath, ['check.js'], { cwd: directory }).status;
+  function check(projectRoot, cwd) {
+    const { value, observe } = fixture(projectRoot, { command, cwd });
+    return observe({ isError: false, value: { ...value, cwd: directory, exitCode: run() } });
+  }
+  assert.equal(run(), 0);
+  assert.equal(check(root, 'ignored').passed, false);
+  assert.equal(check(directory, '.').passed, false);
+  const outerRevision = workspaceRevision(root);
+  writeFileSync(join(directory, 'check.js'), 'process.exitCode = 1;\n');
+  assert.equal(run(), 1);
+  assert.deepEqual(workspaceRevision(root), outerRevision);
+
+  writeFileSync(join(directory, 'check.js'), 'process.exitCode = 0;\n');
+  git('-C', directory, 'init', '-q');
+  git('-C', directory, 'add', 'check.js');
+  git('-C', directory, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'inner');
+  assert.equal(check(root, 'ignored').passed, false);
+  assert.equal(check(directory, '.').passed, true);
+});
+
+test('an ignore rule added outside the worktree invalidates evidence for that working directory', t => {
+  const { root } = repository(t);
+  const app = join(root, 'app');
+  mkdirSync(app);
+  const { node, value, observe } = fixture(root, { command: 'node --version', cwd: 'app' });
+  observe({ isError: false, value: { ...value, cwd: app } });
+  node.state = 'reported';
+  assert.equal(verificationStatus(node, root).verified, true);
+  writeFileSync(join(root, '.git/info/exclude'), 'app/\n');
+  assert.deepEqual(workspaceRevision(root), node.verificationEvidence.revision);
+  assert.equal(verificationStatus(node, root).reason, 'revision-stale-or-unavailable');
 });

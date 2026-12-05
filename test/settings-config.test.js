@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { configuredRoutesFor, loadConfigDocument, routesFor, saveConfigDocument, validateConfig } from '../lib/config.js';
@@ -69,4 +69,22 @@ test('a stale browser or external edit is preserved, and an invalid file is neve
   assert.throws(() => saveConfigDocument({},saved.revision,path), /OMD config/);
   assert.equal(readFileSync(path,'utf8'),'malformed');
   assert.throws(() => saveConfigDocument({models:{qwen:3}},null,join(dir,'other','config.json')), /model ID/);
+});
+
+test('saving a linked config keeps both the link and the edited target', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'omd-linked-settings-'));
+  t.after(() => rmSync(dir,{recursive:true,force:true}));
+  const target = join(dir, 'dotfiles.json'), path = join(dir,'config.json');
+  writeFileSync(target, '{"maxParallel":3}');
+  symlinkSync('dotfiles.json',path,'file');
+  const before = loadConfigDocument(path);
+  const saved = saveConfigDocument({...before.config,maxParallel:4},before.revision,path);
+  assert.equal(lstatSync(path).isSymbolicLink(), true);
+  assert.deepEqual(loadConfigDocument(target), saved);
+  writeFileSync(target, '{"maxParallel":5}');
+  assert.equal(loadConfigDocument(path).config.maxParallel, 5);
+  assert.throws(() => saveConfigDocument(before.config,saved.revision,path),{code:'OMD_CONFIG_CONFLICT'});
+  rmSync(target);
+  assert.throws(() => saveConfigDocument({},null,path), /missing file/);
+  assert.equal(lstatSync(path).isSymbolicLink(), true);
 });

@@ -1,6 +1,6 @@
 {
   "name": "@happyaspic-byte/oh-my-dsh",
-  "version": "0.1.0-alpha.4",
+  "version": "0.1.0-alpha.5",
   "description": "OMH-inspired task graphs and category routing for DeepSeek Harness",
   "private": true,
   "license": "MIT",

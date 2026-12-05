@@ -1,10 +1,10 @@
 # Oh My DSH (OMD)
 
-**0.1.0-alpha.4 · DSH 0.2.2-rc.5**
+**0.1.0-alpha.5 · DSH 0.2.2-rc.5**
 
 Oh My Hermes의 작업 카테고리·DAG·증거 기반 상태 관리에서 영감을 받은 DeepSeek Harness 네이티브 오케스트레이션 플러그인입니다. 기존 DSH 설정, 모델 공급자, 기본 프리셋을 변경하지 않고 독립된 프리셋을 등록하는 것을 목표로 합니다.
 
-> 테스트는 격리된 DSH Web 프로필에서 Research가 파일의 임의 값을 읽고 부모에게 반환하는 과정과 Worker가 실행한 검증 명령의 결과를 확인합니다. Qwen4·DeepSeek 4.1 Flash 실모델 성능과 NanmiCoder AgentTeams 대비 결과는 아직 미측정입니다.
+> 격리된 DSH Web에서 고정 응답 모델로 위임 경로를 검증했습니다. 온도 변환 예제에서는 REA로 원본 EXE를 조사하고 Worker가 소스를 수정한 후 Mono에서 재빌드한 EXE를 검사했습니다. 같은 입력을 사용한 독립 검사 8개 중 통과 건수가 2개에서 8개로 늘었습니다. Qwen4·DeepSeek 4.1 Flash 실모델 성능과 NanmiCoder AgentTeams 대비 결과는 아직 미측정입니다.
 
 ## 구성
 
@@ -34,11 +34,23 @@ dsh web
 
 메뉴에 OMD가 없으면 **Settings → Agent presets**에서 등록 여부와 오류를 확인하세요. 터미널에서 `dsh --profile web --dump-config | grep -F omd-native-presets`를 실행하면 이 CLI 프로필에 번들이 포함됐는지 확인할 수 있습니다. Web은 방금 시작한 터미널에 표시된 주소로 접속하세요.
 
+`EADDRINUSE 127.0.0.1:3080`은 해당 포트를 이미 사용 중이라는 뜻입니다. 기존 DSH 터미널에서 `Ctrl+C`로 종료하고 `dsh web`을 다시 실행하세요. 기존 서버를 유지하려면 `dsh web --port 0`으로 빈 포트에 띄우고 새로 출력된 주소를 여세요.
+
 ```text
 OMD의 dag-ulw 방식으로 작업해. 현재 폴더를 읽기 전용으로 탐색하고, 독립된 리뷰 작업을 계획해. omd_graph로 상태를 관리하고 파일은 수정하지 마. 실제 실행 결과와 미확인 항목을 분리해.
 ```
 
 Trajectory/Fleet에서 `omd_graph`, `omd_research`, `omd_worker` 도구와 실제 native child settlement를 확인하세요. 단순 질문에는 그래프를 만들 필요가 없습니다.
+
+### EXE 분석에서 회귀 테스트까지
+
+대상 EXE와 대응 소스가 있는 작업공간에서 아래 프롬프트를 사용하세요. 알고 있는 증상이나 기대 출력이 있으면 마지막에 덧붙이세요.
+
+```text
+Oh My DSH의 작업 그래프로 이 EXE의 기능 오류를 확인해줘. forensics가 omd_pe_info로 원본의 SHA-256과 PE 정보를 기록하고 대응 소스를 찾아줘. 문서나 기존 테스트에서 기대 동작을 확인한 뒤 수정 전 실패를 재현해. deep은 원본 EXE를 보존하고 필요한 소스만 수정해. test는 같은 입력으로 회귀 테스트를 실행해. 최종 검증 노드에 실제 command와 cwd를 지정하고, 실행 결과와 수정 전후 출력을 보여줘. Windows용 EXE를 실행할 환경이 없으면 소스 테스트와 EXE 실행 결과를 구분해줘.
+```
+
+Research의 `omd_pe_info`는 64 MiB까지 파일 크기와 SHA-256을 읽고, PE 형식·대상 아키텍처·서브시스템을 확인합니다. 함수 분석과 디컴파일에는 해당 세션에서 사용할 수 있는 REA 도구가 필요합니다.
 
 ## 모델 설정
 

@@ -17,10 +17,15 @@ function setup(t, nodes, config) {
     rmSync(dir, {recursive: true, force: true});
   });
   const hooks = {}, children = new Map(), parent = {id: 'parent', route: {provider: 'local', model: 'qwen'}};
+  const plan = {active:false};
   const ctx = {
     on: (event, listener) => { hooks[event] = listener; },
+    sessionProjections: {snapshot: () => ({values:{plan}})},
     agents: {get: id => children.get(id)},
-    subagents: {namesOf: child => ({self: child.name})},
+    subagents: {
+      namesOf: child => ({self: child.name}),
+      resolveName: async (_parent, name) => [...children.values()].find(child => child.name === name)?.id ?? name,
+    },
   };
   installLifecycle(ctx, agent => agent.route);
   writeGraph(parent.id, createGraph({goal: 'native', nodes}, config));
@@ -47,11 +52,30 @@ function setup(t, nodes, config) {
   function end(event, reason, text) {
     hooks['subagent/end']({...event, stopReason: reason, lastAssistantMessage: [{type: 'text', text}]});
   }
-  return {parent, children, hooks, assignments, invocation, start, end,
+  return {parent, children, hooks, assignments, invocation, start, end, plan,
     node: id => readGraph(parent.id).nodes.find(node => node.id === id)};
 }
 
 const read = id => ({id, task: 'Inspect ' + id, kind: 'read', category: 'explore'});
+
+test('plan mode blocks graph dispatch and direct workers but keeps native settlements and standalone research', async t => {
+  const h = setup(t, [read('a'), read('b')]);
+  const [a, b] = h.assignments();
+  let started;
+  await h.hooks['tools/execute'](h.invocation(a), () => { started = h.start(a, 'child', 'run'); });
+  h.plan.active = true;
+  const blocked = () => assert.fail('plan mode dispatched a new lane');
+  assert.throws(() => h.hooks['tools/execute'](h.invocation(b), blocked), /plan mode is active/);
+  assert.equal(h.node('b').native.callId, undefined);
+  const direct = {...h.invocation(b), agent:{id:'new-session'}, arguments:{name:'standalone'}};
+  assert.throws(() => h.hooks['tools/execute']({...direct,name:'omd_worker'}, blocked), /plan mode is active/);
+  assert.equal(h.hooks['tools/execute'](direct, () => 'read-only'), 'read-only');
+  h.end(started,'completed','observed result');
+  assert.equal(h.node('a').evidence, 'observed result');
+  h.plan.active = false;
+  await h.hooks['tools/execute'](h.invocation(b), () => {});
+  assert.ok(h.node('b').native.callId);
+});
 
 test('interleaved native starts bind exact host identities and reversed ends apply once', async t => {
   const h = setup(t, [read('a'), read('b')]);
@@ -149,6 +173,37 @@ test('blocks unclaimed calls in a tracked graph and preserves standalone delegat
   const exec = {agent: h.parent, name: 'omd_research', arguments: {}};
   assert.throws(() => h.hooks['tools/execute'](exec, () => assert.fail('unclaimed')), /dispatchName/);
   assert.equal(await h.hooks['tools/execute']({...exec, agent: {id: 'other'}}, () => 'ordinary'), 'ordinary');
+});
+
+test('messages can steer the current attempt but cannot reopen a settled child while the next lane runs', async t => {
+  const h = setup(t, [read('a'), read('b')], {maxParallel: 1});
+  const graph = readGraph(h.parent.id);
+  graph.nativeTracking = true;
+  writeGraph(h.parent.id, graph);
+  const send = (agent, target) => ({agent, name: 'send_message', arguments: {agent: target}, signal: new AbortController().signal});
+  const [a] = h.assignments();
+  let first;
+  await h.hooks['tools/execute'](h.invocation(a), () => { first = h.start(a, 'child-a', 'run-a'); });
+  const live = send(h.parent, a.dispatchName);
+  assert.equal(await h.hooks['tools/execute'](live, () => 'delivered'), 'delivered');
+
+  const racing = send(h.parent, 'child-a');
+  const original = racing.signal;
+  await assert.rejects(h.hooks['tools/execute'](racing, async () => {
+    h.end(first, 'completed', 'evidence');
+    racing.signal.throwIfAborted();
+  }), {name: 'AbortError'});
+  assert.equal(racing.signal, original);
+  assert.equal(original.aborted, false);
+
+  const [b] = h.assignments();
+  await h.hooks['tools/execute'](h.invocation(b), () => { h.start(b, 'child-b', 'run-b'); });
+  for (const target of [a.dispatchName, 'child-a', 'untracked-child']) {
+    await assert.rejects(h.hooks['tools/execute'](send(h.parent, target), () => assert.fail('cold start')), /live child/);
+  }
+  assert.equal(await h.hooks['tools/execute'](send({id: 'standalone'}, 'other'), () => 'ordinary'), 'ordinary');
+  assert.equal(h.node('a').evidence, 'evidence');
+  assert.equal(h.node('b').state, 'running');
 });
 
 test('only typed native model failures advance to fallback on retry', async t => {

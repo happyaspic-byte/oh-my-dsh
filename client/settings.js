@@ -60,6 +60,14 @@ window.__ModuleLoader__.load({
       return options;
     }
 
+    function aliasSelection(route, models, policy, options) {
+      const allowed = policy?.enabled ? policy.allowedModels : [];
+      const matches = allowed.filter(item => item.model === models[route.use]);
+      if (matches.length > 1) return {message:'ambiguous'};
+      const key = matches.length ? routeKey(matches[0]) : '';
+      return options.has(key) ? {key} : {message:'unavailable'};
+    }
+
     // Only send the primary choices that differ from the stored revision.
     function stageSelection(routes, previous, categories, value, options) {
       const next = {...previous};
@@ -181,8 +189,7 @@ window.__ModuleLoader__.load({
         const values = categories.map(category => {
           const route = Object.hasOwn(changes, category) ? changes[category] : config.routes[category]?.[0];
           if (!route?.use) return routeKey(route);
-          const matches = [...options.values()].filter(item => item.model === config.models[route.use]);
-          return matches.length === 1 ? routeKey(matches[0]) : '';
+          return aliasSelection(route, config.models, policy.value, options).key || '';
         });
         const selected = options.has(values[0]) && values.every(value => value === values[0]) ? values[0] : '';
         const selectId = id + '-' + label;
@@ -207,9 +214,9 @@ window.__ModuleLoader__.load({
         // Keep an alias or a disappeared saved route visibly selected; edits to other rows leave it untouched.
         if (primary && !options.has(routeKey(primary))) {
           let label = routeLabel(primary, config.models);
-          const matches = primary.use
-            ? [...options.values()].filter(route => route.model === config.models[primary.use]).length : 0;
-          if (matches !== 1) label += ' · ' + t(matches > 1 ? 'ambiguous' : 'unavailable');
+          const message = primary.use
+            ? aliasSelection(primary, config.models, policy.value, options).message : 'unavailable';
+          if (message) label += ' · ' + t(message);
           items.push(h('option', {key:routeKey(primary), value:routeKey(primary)}, label));
         }
         if (selected && key !== routeKey(primary) && !options.has(key)) {
@@ -270,6 +277,6 @@ window.__ModuleLoader__.load({
       }, Settings));
     }
 
-    return {inject:['slots', 'locale', 'remote', 'remote.session', 'configForms'], apply, authorizedChoices, stageSelection};
+    return {inject:['slots', 'locale', 'remote', 'remote.session', 'configForms'], apply, aliasSelection, authorizedChoices, stageSelection};
   },
 });
