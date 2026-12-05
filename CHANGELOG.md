@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-alpha.2
+
+- Register the shared `list_subagent_models` tool once so the main DeepSeek Harness preset mounts. Both delegation tools still support model selection.
+- Require Node.js 24.9.0 or newer, matching the DSH 0.2.2-rc.5 CLI.
+- Check the packed plugin against the real Web preset registry in CI.
+
 ## 0.1.0-alpha.1
 
 - Independent DSH-native orchestrator and two worker preset declarations.

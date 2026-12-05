@@ -20,10 +20,10 @@ planned -> running (claim) -> reported | failed (settled report). failed -> plan
 - https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/core/tools — defineTool contract.
 - https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/subagent/tool-subagent — native subagent preset selection and model selection. Public master docs can differ from the pinned host. Validate installed source before expanding support.
 
-## Acceptance checklist (live, not yet run)
+## Acceptance checklist
 
-- [ ] Target CLI reports 0.2.2-rc.5 and compatible Node version. Install in isolated profile with no forced exemptions.
-- [ ] New presets appear and existing default remains unchanged. Confirm startup diagnostics contain no OMD mount errors.
+- [x] Install the packed plugin in a fresh DSH 0.2.2-rc.5 Web profile on Node.js 24.9.0 or newer.
+- [x] Check the native registry for usable `oh-my-dsh`, `omd-research` and `omd-worker` presets and the shipped `standard` default.
 - [ ] Open Oh My DSH; graph tool visible; two independent read tasks produce distinct native child handles and settlement notices. No files modified by read test.
 - [ ] Verify provider routing using real allowed model IDs; unsupported route yields explicit failure; configured fallback only after retry.
 - [ ] Use disposable repo with independent write scopes, overlapping scope, a deliberate failing test, and cancellation. Confirm graph never claims overlapping declared writes and never claims verified solely from a report.

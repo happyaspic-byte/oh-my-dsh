@@ -1,10 +1,10 @@
 # Oh My DSH (OMD)
 
-**0.1.0-alpha.1 · 실험용 / experimental**
+**0.1.0-alpha.2 · 실험용 / experimental**
 
 Oh My Hermes의 작업 카테고리·DAG·증거 기반 상태 관리에서 영감을 받은 DeepSeek Harness 네이티브 오케스트레이션 플러그인입니다. 기존 DSH 설정, 모델 공급자, 기본 프리셋을 변경하지 않고 독립된 프리셋을 등록하는 것을 목표로 합니다.
 
-> **검증 상태:** Node.js 단위 테스트 및 패키지 검사 대상입니다. DSH 0.2.2-rc.5의 실제 설치 및 LLM/MCP E2E 실행은 이 배포본에서 검증되지 않았습니다. 초기 개발 버전으로 별도 테스트 프로필에서 검증 후 사용하세요. 호환성 차단을 강제로 해제하지 마세요.
+> **검증 범위** · CI는 패키지를 DSH 0.2.2-rc.5의 새 Web 프로필에 설치하고 세 프리셋의 활성 상태를 확인합니다. 실제 모델에 읽기 작업을 위임해 결과를 받는 과정은 [후속 검증 항목](docs/ARCHITECTURE.md#acceptance-checklist)입니다.
 
 ## 구성
 
@@ -19,7 +19,7 @@ Oh My Hermes의 작업 카테고리·DAG·증거 기반 상태 관리에서 영�
 
 ## 설치 (CLI Web 프로필, 테스트 환경)
 
-Node.js 22 이상 및 DSH 0.2.2-rc.5를 대상으로 선언했습니다. 소스를 다운로드/clone한 후:
+Node.js **24.9.0 이상**과 DeepSeek Harness **0.2.2-rc.5**가 필요합니다. 소스를 내려받은 뒤 아래 명령으로 패키지를 만드세요.
 
 ```bash
 cd oh-my-dsh
@@ -33,7 +33,7 @@ npm pack
 
 ```bash
 dsh --version
-dsh plugin --profile web add "$PWD/happyaspic-byte-oh-my-dsh-0.1.0-alpha.1.tgz"
+dsh plugin --profile web add "$PWD/happyaspic-byte-oh-my-dsh-0.1.0-alpha.2.tgz"
 dsh plugin --profile web list
 # 기존 DSH 프로세스를 정상 종료한 뒤 재실행
 dsh web
@@ -58,6 +58,8 @@ cp -n examples/config.json "${DSH_HOME:-$HOME/.dsh}/oh-my-dsh/config.json"
 
 `examples/config-two-providers.json`을 참고하여 DSH에 실제 등록된 provider/model ID와 지원되는 effort를 입력하세요. API 키는 이 파일에 넣지 마세요. 로컬 모델 provider는 `providerLimits`에서 1로 제한하는 것을 권장합니다. 새 그래프 생성 시 모델 체인/예산을 스냅샷합니다. 그래프는 모델을 직접 호출하지 않으며, native subagent의 모델 선택 및 허용 정책이 최종 권한을 갖습니다. Provider 오류로 보고된 노드는 명시적 `retry`에서 다음 후보를 선택합니다. 사용자가 설정하지 않은 모델로 자동 변경하지 않습니다.
 
+Qwen4와 DeepSeek 4.1 Flash를 이미 DSH에서 쓰고 있다면 설정 파일 없이도 현재 세션에서 선택한 모델을 상속합니다. 작업별로 나누고 싶을 때만 메인 프리셋의 `list_subagent_models`에서 허용된 provider/model ID를 확인해 예제에 넣으세요. 두 모델이 같은 공급자에 등록돼 있으면 같은 provider ID를 씁니다.
+
 ## 현재 범위와 보안
 
 - 작업 그래프의 write scope는 **스케줄러 선언 범위**이지 파일 접근 제어가 아닙니다. macOS 대소문자 차이를 보수적으로 처리하지만 symlink/외부 경로/선언 위반까지 차단하지 못합니다. 실제 DSH sandbox와 사용자 승인이 권한을 결정합니다.
@@ -77,8 +79,10 @@ dsh plugin --profile web remove @happyaspic-byte/oh-my-dsh
 
 사용자 데이터 디렉터리는 자동 삭제하지 않습니다. 필요하면 백업 후 사용자가 제거할 수 있습니다.
 
-## 개발
+## 개발 (소스 체크아웃)
 
 `npm test` (외부 패키지 없이 Node 내장 test runner), `npm run check`, `npm run doctor`, `npm pack --dry-run`. [설계/검증 계획](docs/ARCHITECTURE.md) · [OMH와 DSH Slim 참고 출처](NOTICE.md) · [MIT](LICENSE).
+
+`npm run test:dsh`는 Bash, npm, pnpm이 있는 환경에서 실행합니다. 임시 디렉터리에 대상 DSH와 패키지를 설치한 뒤 Web 프로필을 기동해 세 프리셋과 메인 프리셋의 도구 4개를 검사합니다. 모델 API 키는 필요하지 않습니다.
 
 Independent, unofficial alpha; inspired by Oh My Hermes and Oh My DSH Slim. It offers a native DSH preset and a deterministic DAG ledger; execution remains with DSH's existing subagent tools and policies. No API keys, user data, or upstream runtime are included.
